@@ -1,0 +1,1807 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coupled Maze Solver</title>
+<style>
+:root{font-family:Arial,Helvetica,sans-serif;color:#202938;background:#f3f5f8}
+*{box-sizing:border-box}
+body{margin:0;padding:18px}
+main{max-width:1550px;margin:0 auto}
+h1{margin:0 0 5px;font-size:28px}
+h2{font-size:18px;margin:0 0 12px}
+h3{font-size:16px;margin:0 0 9px}
+p{line-height:1.45}
+.small{font-size:12px;color:#687386}
+.panel{background:#fff;border:1px solid #dce1e8;border-radius:12px;padding:16px;margin:14px 0;box-shadow:0 1px 2px #14203308}
+.grid{display:grid;gap:12px}
+.settings{grid-template-columns:repeat(auto-fit,minmax(135px,1fr))}
+.field{display:flex;flex-direction:column;gap:5px;font-size:12px;color:#596579;min-width:0}
+input,select,button,textarea{padding:8px 9px;border:1px solid #cbd2dc;border-radius:6px;background:#fff;font:inherit;min-width:0}
+textarea.solution-paste{display:block;width:100%;min-height:150px;resize:vertical;font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre;tab-size:4}
+.solution-paste-wrap{margin:12px 0;padding:12px;border:1px solid #dce1e8;border-radius:9px;background:#fafbfd}
+.solution-paste-wrap .row{margin-top:8px}
+.solution-paste-wrap .row button{flex:0 1 auto}
+input[type=color]{height:38px;padding:3px;width:100%}
+button{cursor:pointer}
+button:hover{background:#edf2f8}
+button:disabled{opacity:.45;cursor:not-allowed}
+.primary{background:#2463ce;color:white;border-color:#2463ce}
+.primary:hover{background:#174da9}
+.danger{color:#9f2525;border-color:#e2b8b8}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.row>*{flex:1}
+.note{padding:10px 12px;border-left:3px solid #94a3b8;background:#f7f9fc;border-radius:4px}
+.maze-workspace-scroll{max-width:100%;overflow:auto;border:1px solid #dce1e8;border-radius:10px;background-color:#f8fafc;background-image:radial-gradient(#cbd5e1 1px,transparent 1px);background-size:18px 18px;overscroll-behavior:contain}
+.maze-workspace{position:relative;width:100%;min-width:720px;min-height:480px;padding:8px}
+.maze-card{position:absolute;left:8px;top:8px;width:330px;border:1px solid #dce1e8;padding:11px;border-radius:10px;min-width:0;background:#fff;box-shadow:0 2px 5px #14203312;transition:box-shadow .12s,border-color .12s}
+.maze-card.dragging{box-shadow:0 12px 28px #14203335;border-color:#2463ce;cursor:grabbing}
+.maze-card h3{margin-bottom:7px}
+.maze-card-head{display:flex;align-items:center;gap:8px;margin-bottom:7px}
+.maze-card-head h3{margin:0;flex:1;min-width:0}
+.drag-handle{flex:0 0 auto;padding:4px 8px;font-size:11px;cursor:grab;touch-action:none;user-select:none;background:#f7f9fc;border-style:dashed;color:#526174}
+.drag-handle:active{cursor:grabbing}
+.axis-summary{font-size:11px;padding:5px 7px;margin:3px 0;border-radius:5px;background:#f4f6fa;color:#455468}
+.board-layout{display:grid;grid-template-columns:35px minmax(0,1fr);grid-template-rows:auto auto;grid-template-areas:"y board" ". x";gap:4px;align-items:stretch;margin-top:8px}
+.y-labels{grid-area:y;display:grid;align-items:stretch;align-self:stretch;height:100%;min-height:0}
+.y-labels span{display:flex;align-items:center;justify-content:center;text-align:center;padding:0 2px;font-size:10px;line-height:1;color:#475569;white-space:nowrap;min-height:0}
+.board-side{min-width:0}
+.board-stage{grid-area:board;position:relative;width:100%;aspect-ratio:var(--maze-aspect,1);min-width:0;min-height:0}
+.board{display:grid;gap:0;border:2px solid #111;background:#fff;width:100%;height:100%;overflow:hidden}
+.cell{border:1px solid #cbd2d9;border-radius:0;padding:0;min-width:0;min-height:0;aspect-ratio:1;font-size:10px;font-weight:bold;line-height:1;color:#111;display:flex;align-items:center;justify-content:center;position:relative;z-index:1}
+.cell.wall{background:#fff!important}
+.cell.start{color:#111;text-shadow:0 1px 2px #fff,0 -1px 2px #fff}
+.cell.goal{box-shadow:inset 0 0 0 2px #111}
+.cell.current{outline:3px solid #2563eb;outline-offset:-3px;z-index:6;color:#111;text-shadow:0 1px 2px #fff,0 -1px 2px #fff}
+.cell.current .cell-mark{font-size:9px}
+.movement-overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:8;overflow:visible}
+.movement-overlay line,.movement-overlay polygon{fill:#25364a;stroke:#25364a;stroke-linecap:round;stroke-linejoin:round}
+.solution-move-table{max-width:560px;margin:8px 0 14px}.solution-move-table table{width:100%;white-space:normal}.solution-move-table th:first-child,.solution-move-table td:first-child{text-align:left}.solution-move-table td:last-child{font-variant-numeric:tabular-nums;text-align:right}
+.movement-overlay line{stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 1px #fff)}
+.x-labels{grid-area:x;display:grid;gap:0;margin-top:0;min-height:20px}
+.x-labels span{display:flex;align-items:center;justify-content:center;text-align:center;font-size:10px;line-height:1;color:#475569;white-space:nowrap;overflow:visible;min-width:0}
+.maze-foot{margin:7px 0 0;font-size:11px;color:#667085}
+.axis-cards{grid-template-columns:repeat(auto-fit,minmax(270px,1fr))}
+.axis-edit,.variable-card{border:1px solid #dce1e8;padding:10px;border-radius:8px;min-width:0}
+.axis-edit .small{margin:4px 0 6px}
+.axis-controls{display:grid;grid-template-columns:minmax(0,1fr) 65px;gap:6px;align-items:center}
+.axis-reverse{display:flex;align-items:center;gap:6px;font-size:11px;color:#526174;margin:6px 0 10px}
+.axis-reverse input{min-width:auto}
+.axis-label-options{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:5px 0 9px;font-size:11px;color:#526174}
+.axis-label-options label{display:inline-flex;align-items:center;gap:5px}
+.axis-label-options input[type=checkbox]{min-width:auto}
+.axis-label-options input[type=number]{width:62px;padding:5px}
+.axis-label-options input:disabled{background:#f1f4f8;color:#64748b}
+.transform-controls{display:grid;grid-template-columns:minmax(220px,1fr) auto;gap:9px;align-items:end;margin:10px 0 2px;padding:10px;border:1px solid #dce1e8;border-radius:9px;background:#fafbfd}
+.transform-controls button{min-height:38px}
+@media(max-width:560px){.transform-controls{grid-template-columns:1fr}.transform-controls button{width:100%}}
+.tool-row{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0}
+.tool-row button{flex:1 1 130px}
+.tool.active{background:#e8f0ff;border-color:#2463ce;color:#174da9}
+.variable-card strong{display:block;font-size:16px}
+.variable-card .row{margin-top:7px}
+.status{padding:11px 12px;background:#f1f4f8;border-radius:8px;margin:10px 0;font-size:13px}
+.solution-step{padding:10px;border:1px solid #dce1e8;border-radius:8px;margin:7px 0;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.solution-step strong{font-size:13px}
+.solution-step button{flex:0 0 auto}
+.table-wrap{overflow:auto;max-width:100%;margin-top:8px}
+table{border-collapse:collapse;font-size:12px;white-space:nowrap;width:100%}
+th,td{border:1px solid #dce1e8;padding:6px 8px;text-align:center}
+th{background:#f5f7fa;position:sticky;top:0}
+details{margin-top:12px}
+summary{cursor:pointer;font-weight:bold;font-size:13px}
+#solution[hidden],#playback[hidden]{display:none}
+.playback{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 10px;margin:10px 0 12px;border:1px solid #b9c9e5;background:#f4f8ff;border-radius:9px}
+.playback-label{font-size:12px;font-weight:bold;color:#34445a;margin-right:auto}
+.playback button{min-width:86px;flex:0 0 auto}
+.playback .primary{min-width:100px}
+.playback-mode{display:flex;align-items:center;gap:6px;font-size:12px;color:#34445a;flex:0 1 auto}
+.playback-mode select{padding:6px 8px;min-width:170px}
+#progress{margin:0;font-size:12px;color:#526174;flex:1 1 100%}
+.io-row button{flex:1 1 160px}
+#projectFile{display:none}
+@media(max-width:600px){body{padding:8px}.panel{padding:11px}.board-layout{grid-template-columns:30px minmax(0,1fr)}h1{font-size:23px}.playback button{flex:1 1 28%}}
+.app-header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:8px}
+.language-control{display:flex;align-items:center;gap:8px;font-size:12px;color:#596579;white-space:nowrap}
+.language-control select{min-width:118px}
+@media(max-width:520px){.app-header{flex-direction:column;gap:4px}.language-control{align-self:flex-end}}
+</style>
+</head>
+<body>
+<main>
+  <header class="app-header">
+    <div>
+      <h1>Coupled Maze Solver</h1>
+      <p class="small" id="appSummary">Six interconnected mazes controlled by six shared coordinate variables.</p>
+    </div>
+    <label class="language-control"><span>Language</span>
+      <select id="languageToggle" aria-label="Language">
+        <option value="en">English</option>
+        <option value="ja">日本語</option>
+      </select>
+    </label>
+  </header>
+
+  <section class="panel">
+    <h2>1. Global settings</h2>
+    <div class="grid settings">
+      <label class="field">Number of mazes <input id="count" type="number" min="2" max="12" value="6"></label>
+      <label class="field">Number of shared variables <input id="vcount" type="number" min="1" max="12" value="6"></label>
+      <label class="field">Global width <input id="gw" type="number" min="2" max="30" value="10"></label>
+      <label class="field">Global height <input id="gh" type="number" min="2" max="30" value="10"></label>
+    </div>
+    <div class="row">
+      <button id="applyCount">Apply maze count</button>
+      <button id="applyVariables">Apply variable count</button>
+      <button id="applyAll" class="primary">Resize all mazes</button>
+    </div>
+    <p class="small note" id="globalDescription"></p>
+    <div class="row io-row">
+      <button id="exportProject">Export puzzle (.json)</button>
+      <button id="importProject">Import puzzle (.json)</button>
+      <input id="projectFile" type="file" accept=".json,application/json">
+    </div>
+    <p class="small" id="ioDescription">Export includes maze layouts, dimensions, start/finish cells, colors, axis assignments, movement multipliers, coordinate-label intervals and directions, and maze arrangement.</p>
+  </section>
+
+  <section class="panel">
+    <h2>2. Shared variable names</h2>
+    <p class="small" id="variableDescription">Rename the shared coordinate variables. A leading + or − is part of the name, not a movement direction.</p>
+    <div id="variables" class="grid settings"></div>
+  </section>
+
+  <section class="panel">
+    <h2>3. Maze editor</h2>
+    <label class="field" style="max-width:320px">Select maze <select id="edit"></select></label>
+    <p class="small" id="editorDescription" style="margin:8px 0"></p>
+    <div id="mazeSettings" class="grid settings"></div>
+    <div class="transform-controls">
+      <label class="field" for="mazeTransform">Transform selected maze
+        <select id="mazeTransform">
+          <option value="mirrorX">Mirror across X axis (top ↔ bottom)</option>
+          <option value="mirrorY">Mirror across Y axis (left ↔ right)</option>
+          <option value="mirrorDiagonal">Mirror across diagonal y = x (1,1)</option>
+          <option value="rotateCW">Rotate 90° clockwise</option>
+          <option value="rotate180">Rotate 180°</option>
+          <option value="rotateCCW">Rotate 90° counterclockwise</option>
+        </select>
+      </label>
+      <button id="applyMazeTransform" type="button">Apply transformation</button>
+    </div>
+    <p class="small" id="transformDescription">Transforms walls, start and finish cells, dimensions, and axis assignments together. The current shared-variable state is preserved.</p>
+    <p class="small">Choose a tool and click cells in the selected maze. S marks the start, G marks the finish, and O marks the current shared-coordinate position.</p>
+    <div class="tool-row" id="tools">
+      <button class="tool active" data-tool="wall">Add / remove wall</button>
+      <button class="tool" data-tool="start">Set start (S)</button>
+      <button class="tool" data-tool="goal">Set finish (G)</button>
+      <button class="tool" data-tool="erase">Erase wall</button>
+      <button id="clearMaze" class="danger" title="Remove every wall from the selected maze while preserving its S and G cells">Clear selected maze</button>
+      <button id="undo" disabled>↶ Undo</button>
+      <button id="redo" disabled>↷ Redo</button>
+    </div>
+    <p class="small">Drag any maze by its “↕ Move” handle to place it freely on the workspace. Enable snapping to align card positions to the background grid.</p>
+    <label class="axis-reverse" style="margin:8px 0 12px"><input id="snapToGrid" type="checkbox"><span>Snap maze cards to grid (18 px)</span></label>
+    <div id="playback" class="playback" hidden>
+      <span class="playback-label">Solution playback</span>
+      <label class="playback-mode">Advance by
+        <select id="playbackMode" aria-label="Playback step mode">
+          <option value="moves">Individual movements</option>
+          <option value="groups">Grouped instructions</option>
+        </select>
+      </label>
+      <button id="back">← Back</button>
+      <button id="play" class="primary">▶ Play</button>
+      <button id="next">Next →</button>
+      <p id="progress"></p>
+    </div>
+    <div class="maze-workspace-scroll" id="mazeWorkspaceScroll"><div id="boards" class="maze-workspace"></div></div>
+  </section>
+
+  <section class="panel">
+    <h2>4. Shared axis assignments</h2>
+    <p class="small" id="axesDescription"></p>
+    <div id="axes" class="grid axis-cards"></div>
+  </section>
+
+  <section class="panel">
+    <h2>5. Test shared movement</h2>
+    <p class="small" id="manualDescription"></p>
+    <div id="manual" class="grid settings"></div>
+    <div class="row"><button id="reset">Reset all positions to their S cells</button></div>
+  </section>
+
+  <section class="panel">
+    <h2>6. Shortest-path solver</h2>
+    <p class="small" id="solverDescription"></p>
+    <label class="field" style="max-width:260px">Maximum search states
+      <select id="limit">
+        <option value="100000">100,000</option>
+        <option value="300000" selected>300,000</option>
+        <option value="1000000">1,000,000</option>
+        <option value="3000000">3,000,000</option>
+      </select>
+    </label>
+    <button id="solve" class="primary" style="margin-top:10px">Find shortest solution</button>
+    <div class="row io-row">
+      <button id="exportSolution" disabled>Copy solution table</button>
+      <button id="importSolution">Import pasted table</button>
+      <button id="clearSolutionPaste">Clear paste area</button>
+    </div>
+    <div class="solution-paste-wrap">
+      <label class="field" for="solutionPaste"><strong>Paste your two-column solution table here</strong>
+        <textarea id="solutionPaste" class="solution-paste" spellcheck="false" placeholder="Axis name&#9;Number of steps
+-R&#9;+2
+-Y&#9;+1
++B&#9;-3
++R&#9;+2
+-B&#9;-1"></textarea>
+      </label>
+      <p class="small">Paste directly from a ChatGPT table, Excel, Google Sheets, or any two-column table. Markdown tables with | separators and tab-separated cells are accepted. Positive values increase an axis; negative values decrease it. Row order is preserved.</p>
+    </div>
+    <div id="status" class="status">Ready to solve.</div>
+    <div id="solution" hidden>
+      <h3>Grouped shared-variable instructions</h3>
+      <div id="steps"></div>
+      <h3 style="margin-top:14px">Two-column solution table</h3>
+      <div id="solutionMovesTable" class="solution-move-table table-wrap"></div>
+      <p class="small">Each row preserves the order of consecutive movements. A value of +3 means increase that axis three times; −2 means decrease it twice.</p>
+      <p id="total" class="small"></p>
+      <details>
+        <summary>Show every resulting maze position after each movement</summary>
+        <div id="positionTable" class="table-wrap"></div>
+      </details>
+    </div>
+  </section>
+  <p class="small" id="footerDescription"></p>
+</main>
+
+<script>
+'use strict';
+
+// Each '#' is a colored / walkable corridor; each '.' is a white wall.
+// Rows are transcribed top-to-bottom from the supplied maze diagram.
+const IMPORTED_MAZES = [
+  {name:'Maze 1',color:'#ff0000',xVar:5,yVar:0,rows:['###.#.###','#...#.#.#','#####.#.#','#...#.#.#','###.###.#','..#......','###.#....','#...#....','#####....']},
+  {name:'Maze 2',color:'#ffff00',xVar:3,yVar:0,rows:['#####.###','....#...#','#####.###','#.....#.#','#######.#','....#.#..','#####.###','..#.....#','#######.#']},
+  {name:'Maze 3',color:'#806000',xVar:3,yVar:4,rows:['#####.###','....#...#','#######.#','#.....#.#','#.#####.#','....#.#.#','#####.###','..#...#.#','###.###.#']},
+  {name:'Maze 4',color:'#ff0000',xVar:0,yVar:4,rows:['....#####','......#..','#####.###','#...#.#.#','#.###.#.#','#.#.#...#','#.#.###.#','..#...#.#','###.#####']},
+  {name:'Maze 5',color:'#806000',xVar:2,yVar:4,rows:['..#######','..#.....#','#######.#','#.....#..','#.###.#..','..#.#.#..','###.#.#..','#...#.#..','#.#####..']},
+  {name:'Maze 6',color:'#ffff00',xVar:3,yVar:1,rows:['......###','........#','#.#####.#','#.#...#.#','#.###.###','#...#.#.#','###.#.#.#','#.#.#.#..','#.###.#..']}
+];
+
+const DEFAULT_VARIABLES=['+R','-R','+Y','-Y','+B','-B'];
+// This project is the built-in fallback whenever the app starts with no mazes.
+const DEFAULT_PROJECT = {
+  "app": "Coupled Maze Solver",
+  "version": 2,
+  "savedAt": "2026-12-23T16:19:44.363Z",
+  "variableNames": [
+    "+R",
+    "-R",
+    "+Y",
+    "-Y",
+    "+B",
+    "-B"
+  ],
+  "mazes": [
+    {
+      "name": "Maze 1",
+      "width": 9,
+      "height": 9,
+      "walls": [
+        7,
+        8,
+        10,
+        11,
+        12,
+        14,
+        16,
+        17,
+        23,
+        25,
+        26,
+        27,
+        28,
+        30,
+        32,
+        34,
+        35,
+        66,
+        48,
+        64,
+        65,
+        46,
+        50,
+        68,
+        70,
+        52,
+        43,
+        5,
+        6,
+        15,
+        24,
+        33,
+        31,
+        21,
+        39,
+        47,
+        75,
+        77,
+        59,
+        61
+      ],
+      "start": 0,
+      "goal": 80,
+      "color": "#ff0000",
+      "x": {
+        "v": 5,
+        "sign": 1,
+        "scale": 2,
+        "labelReverse": false
+      },
+      "y": {
+        "v": 0,
+        "sign": 1,
+        "scale": 2,
+        "labelReverse": false
+      }
+    },
+    {
+      "name": "Maze 2",
+      "width": 9,
+      "height": 9,
+      "walls": [
+        9,
+        10,
+        12,
+        13,
+        14,
+        15,
+        27,
+        28,
+        29,
+        30,
+        34,
+        35,
+        49,
+        59,
+        77,
+        63,
+        65,
+        66,
+        64,
+        68,
+        69,
+        70,
+        48,
+        47,
+        50,
+        52,
+        43,
+        46,
+        16,
+        7,
+        32,
+        23
+      ],
+      "start": 0,
+      "goal": 80,
+      "color": "#ffff00",
+      "x": {
+        "v": 3,
+        "sign": 1,
+        "scale": 2,
+        "labelReverse": false
+      },
+      "y": {
+        "v": 0,
+        "sign": 1,
+        "scale": 2,
+        "labelReverse": false
+      }
+    },
+    {
+      "name": "Maze 3",
+      "width": 9,
+      "height": 9,
+      "walls": [
+        3,
+        9,
+        10,
+        12,
+        13,
+        27,
+        28,
+        29,
+        37,
+        63,
+        64,
+        65,
+        46,
+        47,
+        48,
+        49,
+        50,
+        68,
+        69,
+        70,
+        77,
+        66,
+        61,
+        52,
+        43,
+        34,
+        16,
+        7,
+        32,
+        23,
+        14,
+        30
+      ],
+      "start": 0,
+      "goal": 80,
+      "color": "#806000",
+      "x": {
+        "v": 3,
+        "sign": 1,
+        "scale": 2,
+        "labelReverse": false
+      },
+      "y": {
+        "v": 4,
+        "sign": 1,
+        "scale": 2,
+        "labelReverse": false
+      }
+    },
+    {
+      "name": "Maze 4",
+      "width": 9,
+      "height": 9,
+      "walls": [
+        3,
+        9,
+        10,
+        12,
+        13,
+        19,
+        21,
+        28,
+        32,
+        33,
+        37,
+        63,
+        64,
+        65,
+        66,
+        72,
+        73,
+        74,
+        75,
+        30,
+        48,
+        46,
+        67,
+        68,
+        70,
+        47,
+        59,
+        50,
+        41,
+        52,
+        71,
+        43,
+        34,
+        25,
+        16,
+        14
+      ],
+      "start": 0,
+      "goal": 80,
+      "color": "#ff0000",
+      "x": {
+        "v": 0,
+        "sign": 1,
+        "scale": 2,
+        "labelReverse": false
+      },
+      "y": {
+        "v": 4,
+        "sign": 1,
+        "scale": 2,
+        "labelReverse": false
+      }
+    },
+    {
+      "name": "Maze 5",
+      "width": 9,
+      "height": 9,
+      "walls": [
+        1,
+        7,
+        8,
+        10,
+        11,
+        12,
+        16,
+        17,
+        21,
+        25,
+        26,
+        27,
+        28,
+        30,
+        34,
+        35,
+        37,
+        43,
+        44,
+        63,
+        64,
+        72,
+        73,
+        61,
+        70,
+        52,
+        53,
+        69,
+        68,
+        67,
+        66,
+        46,
+        47,
+        49,
+        48,
+        50,
+        41,
+        32,
+        23,
+        14
+      ],
+      "start": 0,
+      "goal": 80,
+      "color": "#806000",
+      "x": {
+        "v": 2,
+        "sign": 1,
+        "scale": 2,
+        "labelReverse": false
+      },
+      "y": {
+        "v": 4,
+        "sign": 1,
+        "scale": 2,
+        "labelReverse": false
+      }
+    },
+    {
+      "name": "Maze 6",
+      "width": 9,
+      "height": 9,
+      "walls": [
+        1,
+        7,
+        8,
+        10,
+        12,
+        16,
+        17,
+        21,
+        28,
+        29,
+        30,
+        37,
+        46,
+        55,
+        63,
+        64,
+        65,
+        66,
+        67,
+        72,
+        73,
+        74,
+        75,
+        76,
+        77,
+        68,
+        69,
+        70,
+        61,
+        52,
+        34,
+        25,
+        48,
+        49,
+        50,
+        41,
+        32,
+        14,
+        5,
+        23
+      ],
+      "start": 0,
+      "goal": 80,
+      "color": "#ffff00",
+      "x": {
+        "v": 3,
+        "sign": 1,
+        "scale": 2,
+        "labelReverse": false
+      },
+      "y": {
+        "v": 1,
+        "sign": 1,
+        "scale": 2,
+        "labelReverse": false
+      }
+    }
+  ],
+  "currentPosition": [
+    4,
+    4,
+    3,
+    4,
+    0,
+    0
+  ],
+  "editing": 0,
+  "tool": "wall",
+  "mazeOrder": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "mazePositions": [
+    {
+      "x": 8,
+      "y": 8,
+      "z": 17
+    },
+    {
+      "x": 356,
+      "y": 8,
+      "z": 18
+    },
+    {
+      "x": 353.99993896484375,
+      "y": 441.9999694824219,
+      "z": 24
+    },
+    {
+      "x": 693.3333129882812,
+      "y": 441.2833251953125,
+      "z": 26
+    },
+    {
+      "x": 1035.3333129882812,
+      "y": 441.2833251953125,
+      "z": 28
+    },
+    {
+      "x": 354,
+      "y": 871.9500427246094,
+      "z": 27
+    }
+  ]
+};
+const VARIABLE_PALETTE=['#c62828','#ad7a00','#18865d','#2472bb','#815bb6','#777777','#00838f','#8d6e63','#6a1b9a','#558b2f','#ef6c00','#455a64'];
+let variableNames=[...DEFAULT_VARIABLES];
+let mazes=[];
+let mazeOrder=[];
+let mazePositions=[]; // Freeform workspace coordinates indexed by maze ID.
+let snapCardsToGrid=false;
+let playbackMode='moves'; // 'moves' = every movement; 'groups' = one grouped instruction.
+let q=[];
+let editing=0;
+let tool='wall';
+let solution=null;
+let step=0;
+let timer=null;
+let historyPast=[];
+let historyFuture=[];
+let activeCardDrag=null;
+let topCardZ=10;
+const HISTORY_LIMIT=100;
+const MOVEMENT_ARROW_COLOR="#25364a";
+
+const $=id=>document.getElementById(id);
+
+// Lightweight English/Japanese UI translation. Puzzle data and user-entered
+// maze/variable names are deliberately left unchanged.
+let uiLanguage='en';
+const JA_TEXT={
+  'Coupled Maze Solver':'連動迷路ソルバー',
+  'Six interconnected mazes controlled by six shared coordinate variables.':'6つの共有座標変数で連動する迷路を操作します。',
+  'Language':'言語',
+  'English':'英語',
+  '1. Global settings':'1. 全体設定',
+  'Number of mazes':'迷路数',
+  'Number of shared variables':'共有変数の数',
+  'Global width':'全体の幅',
+  'Global height':'全体の高さ',
+  'Apply maze count':'迷路数を適用',
+  'Apply variable count':'変数数を適用',
+  'Resize all mazes':'すべての迷路をリサイズ',
+  'Export puzzle (.json)':'パズルを書き出す（.json）',
+  'Import puzzle (.json)':'パズルを読み込む（.json）',
+  'Export includes maze layouts, dimensions, start/finish cells, colors, axis assignments, movement multipliers, coordinate-label intervals and directions, and maze arrangement.':'書き出しデータには、迷路の配置、サイズ、開始・終了マス、色、軸の割り当て、移動倍率、座標ラベルの間隔と向き、カード配置が含まれます。',
+  '2. Shared variable names':'2. 共有変数名',
+  'Rename the shared coordinate variables. A leading + or − is part of the name, not a movement direction.':'共有座標変数の名前を変更します。先頭の + または − は変数名の一部であり、移動方向を表すものではありません。',
+  '3. Maze editor':'3. 迷路エディター',
+  'Transform selected maze':'選択中の迷路を変換',
+  'Mirror across X axis (top ↔ bottom)':'X軸で反転（上 ↔ 下）',
+  'Mirror across Y axis (left ↔ right)':'Y軸で反転（左 ↔ 右）',
+  'Mirror across diagonal y = x (1,1)':'対角線 y = x（1,1）で反転',
+  'Rotate 90° clockwise':'時計回りに90°回転',
+  'Rotate 180°':'180°回転',
+  'Rotate 90° counterclockwise':'反時計回りに90°回転',
+  'Apply transformation':'変換を適用',
+  'Transforms walls, start and finish cells, dimensions, and axis assignments together. The current shared-variable state is preserved.':'壁、開始・ゴール、サイズ、軸の割り当てをまとめて変換します。現在の共有変数の状態は保持されます。',
+  '3. Maze editor':'3. 迷路エディター',
+  'Select maze':'編集する迷路',
+  'Choose a tool and click cells in the selected maze. S marks the start, G marks the finish, and O marks the current shared-coordinate position.':'ツールを選び、選択した迷路のマスをクリックしてください。S は開始、G はゴール、O は現在の共有座標位置を示します。',
+  'Add / remove wall':'壁を追加／削除',
+  'Set start (S)':'開始位置を設定（S）',
+  'Set finish (G)':'ゴールを設定（G）',
+  'Erase wall':'壁を消去',
+  'Remove every wall from the selected maze while preserving its S and G cells':'選択中の迷路の壁をすべて削除します。S と G のマスは保持されます。',
+  'Clear selected maze':'選択中の迷路をクリア',
+  '↶ Undo':'↶ 元に戻す',
+  '↷ Redo':'↷ やり直す',
+  'Drag any maze by its “↕ Move” handle to place it freely on the workspace. Enable snapping to align card positions to the background grid.':'「↕ 移動」ハンドルをドラッグして、迷路カードをワークスペース内の好きな位置に配置できます。スナップを有効にすると背景グリッドに整列します。',
+  'Snap maze cards to grid (18 px)':'迷路カードをグリッドにスナップ（18 px）',
+  'Solution playback':'解の再生',
+  'Advance by':'進め方',
+  'Individual movements':'1手ずつ',
+  'Grouped instructions':'まとめた指示ごと',
+  '← Back':'← 戻る',
+  '▶ Play':'▶ 再生',
+  'Ⅱ Pause':'Ⅱ 一時停止',
+  'Next →':'次へ →',
+  '4. Shared axis assignments':'4. 共有軸の割り当て',
+  '5. Test shared movement':'5. 共有移動をテスト',
+  'Reset all positions to their S cells':'すべての位置を開始マス S に戻す',
+  '6. Shortest-path solver':'6. 最短経路ソルバー',
+  'Maximum search states':'検索する最大状態数',
+  'Find shortest solution':'最短解を検索',
+  'Copy solution table':'解の表をコピー',
+  'Import pasted table':'貼り付けた表を読み込む',
+  'Clear paste area':'入力欄をクリア',
+  'Paste your two-column solution table here':'2列の解の表をここに貼り付けてください',
+  'Axis name':'軸名',
+  'Number of steps':'移動回数',
+  'Paste directly from a ChatGPT table, Excel, Google Sheets, or any two-column table. Markdown tables with | separators and tab-separated cells are accepted. Positive values increase an axis; negative values decrease it. Row order is preserved.':'ChatGPT、Excel、Google スプレッドシートなどの2列の表を直接貼り付けられます。「|」区切りの Markdown 表とタブ区切りに対応しています。正の値は軸の増加、負の値は減少です。行の順序は保持されます。',
+  'Grouped shared-variable instructions':'共有変数のまとめた指示',
+  'Two-column solution table':'2列の解の表',
+  'Each row preserves the order of consecutive movements. A value of +3 means increase that axis three times; −2 means decrease it twice.':'各行は連続する移動の順序を保持します。+3 はその軸を3回増加、−2 は2回減少することを意味します。',
+  'Show every resulting maze position after each movement':'各移動後のすべての迷路の位置を表示',
+  'Ready to solve.':'解く準備ができました。',
+  'Name':'名前',
+  'Width':'幅',
+  'Height':'高さ',
+  'Path color':'通路の色',
+  'Increase':'増加',
+  'Decrease':'減少',
+  'Go':'移動',
+  'Current shared value':'現在の共有値',
+  'Positive':'正方向',
+  'Negative':'負方向',
+  'Movement multiplier':'移動倍率',
+  'Grid cells moved per shared-variable step':'共有変数を1回動かしたときに移動するマス数',
+  'Link label spacing to movement multiplier':'座標ラベルの間隔を移動倍率に連動',
+  'Label interval':'ラベル間隔',
+  'cells':'マス',
+  'Move':'移動',
+  '↕ Move':'↕ 移動',
+  'Drag this maze freely around the workspace':'この迷路をワークスペース内で自由にドラッグします',
+  'Playback step mode':'再生ステップ方式',
+  'Number of steps (+ increase / − decrease)':'移動回数（+ は増加／− は減少）',
+  'Number of steps (+ increase / - decrease)':'移動回数（+ は増加／- は減少）',
+  'Move #':'手数',
+  'Shared-variable action':'共有変数の操作',
+  'Start (S)':'開始（S）',
+  'Finish (G)':'ゴール（G）',
+  'Current position (O)':'現在位置（O）',
+  'Start':'開始',
+  'Finish':'ゴール',
+  'Current':'現在位置',
+  'outside':'範囲外',
+  'labels forward':'ラベル順：通常',
+  'labels reversed':'ラベル順：反転',
+  'left-to-right':'左から右',
+  'bottom-to-top':'下から上',
+  'Reverse X numbering + movement (positive moves left)':'X軸の番号と移動方向を反転（正の移動で左へ）',
+  'Reverse Y numbering + movement (positive moves down)':'Y軸の番号と移動方向を反転（正の移動で下へ）',
+  'Reversing numbering also reverses physical movement for that axis.':'番号を反転すると、その軸の実際の移動方向も反転します。',
+  'X axis':'X軸',
+  'Y axis':'Y軸',
+  'right':'右',
+  'left':'左',
+  'up':'上',
+  'down':'下'
+};
+const i18nTextSource=new WeakMap(),i18nTextLast=new WeakMap();
+const i18nAttrSource=new WeakMap(),i18nAttrLast=new WeakMap();
+function translateDynamicEnglish(s){
+  let m;
+  if((m=s.match(/^Maze (\d+)$/)))return '迷路 '+m[1];
+  if((m=s.match(/^Shared variable (\d+)$/)))return '共有変数 '+m[1];
+  if((m=s.match(/^Variable (\d+)$/)))return '変数 '+m[1];
+  if((m=s.match(/^(\d+) mazes · (\d+) shared variables · (.+)\.$/)))return `迷路 ${m[1]} 個 · 共有変数 ${m[2]} 個 · ${translateSize(m[3])}。`;
+  if((m=s.match(/^Current project: (\d+) mazes, (\d+) shared variables, (.+)\. Global resizing changes every maze to the selected width and height\.$/)))return `現在のプロジェクト：迷路 ${m[1]} 個、共有変数 ${m[2]} 個、${translateSize(m[3])}。全体サイズ変更ですべての迷路を指定した幅と高さに変更します。`;
+  if((m=s.match(/^There are (\d+) editable shared variables\. A leading \+ or − is part of a variable name, not a movement direction\.$/)))return `編集可能な共有変数は ${m[1]} 個です。先頭の + または − は変数名の一部であり、移動方向ではありません。`;
+  if((m=s.match(/^Configure both axes of all (\d+) mazes\. Each axis can use any of the (\d+) shared variables, with independent movement direction and multiplier\. Coordinate labels can follow the multiplier \(for example, ×(\d+) labels every (\d+) cells\) or use a separate interval\.$/)))return `全 ${m[1]} 個の迷路の X・Y 軸を設定します。各軸に ${m[2]} 個の共有変数のいずれかを割り当て、移動方向と倍率を個別に設定できます。座標ラベルは倍率に連動（例：×${m[3]} なら ${m[4]} マスごと）させるか、別の間隔を指定できます。`;
+  if((m=s.match(/^Configure both axes of all (\d+) mazes\. Assign a shared variable and movement multiplier to each axis\. Reversing coordinate numbering also reverses physical movement: positive X moves left instead of right, or positive Y moves down instead of up\. Coordinate labels can follow the multiplier or use a separate interval\.$/)))return `全 ${m[1]} 個の迷路の X・Y 軸を設定します。各軸に共有変数と移動倍率を割り当てます。座標番号を反転すると物理的な移動方向も反転し、X軸は正の移動で左へ、Y軸は正の移動で下へ進みます。座標ラベルは倍率に連動させるか、別の間隔を指定できます。`;
+  if((m=s.match(/^Change one of the (\d+) currently assigned shared variables; all connected maze axes move together\.$/)))return `現在割り当てられている ${m[1]} 個の共有変数のいずれかを変更します。接続されたすべての迷路軸が同時に移動します。`;
+  if((m=s.match(/^Find the shortest legal sequence for (\d+) mazes using (\d+) active shared variables\. Every maze must reach its finish simultaneously\.$/)))return `${m[1]} 個の迷路で ${m[2]} 個の有効な共有変数を使い、最短の合法手順を検索します。すべての迷路が同時にゴールへ到達する必要があります。`;
+  if((m=s.match(/^Project currently contains (\d+) mazes and (\d+) shared variables\..*$/)))return `現在のプロジェクト：迷路 ${m[1]} 個、共有変数 ${m[2]} 個。X軸の増加は右または左、Y軸の増加は上または下への移動です。座標ラベルの順序は迷路ごとに反転できます。`;
+  if((m=s.match(/^Project currently contains (\d+) mazes and (\d+) shared variables\. Increasing an X axis normally moves right and increasing a Y axis normally moves up\. Reversing an axis numbering also reverses its physical movement direction\.$/)))return `現在のプロジェクト：迷路 ${m[1]} 個、共有変数 ${m[2]} 個。通常、X軸の増加は右、Y軸の増加は上へ進みます。軸の番号を反転すると物理的な移動方向も反転します。`;
+  if((m=s.match(/^(.+) · (\d+) × (\d+) cells · X uses (.+) · Y uses (.+)\.$/))){const mazeLabel=m[1].replace(/^Maze (\d+)$/,'迷路 $1');return `${mazeLabel} · ${m[2]} × ${m[3]} マス · X軸：${m[4]} · Y軸：${m[5]}。`;}
+  if((m=s.match(/^([XY]) axis: (.+) · positive moves (right|left|up|down) · ×(\d+) · numbering (forward|reversed) · labels every (\d+) cells$/)))return `${m[1]}軸：${m[2]} · 正の移動で${JA_TEXT[m[3]]} · 倍率 ×${m[4]} · 番号${m[5]==='reversed'?'反転':'通常'} · ${m[6]} マスごとにラベル`;
+  if((m=s.match(/^Reverse ([XY]) numbering \+ movement \(positive moves (left|down)\)$/)))return `${m[1]}軸の番号と移動方向を反転（正の移動で${m[2]==='left'?'左':'下'}へ）`;
+  if((m=s.match(/^Positive \((right|up)\)$/)))return `正方向（${JA_TEXT[m[1]]}）`;
+  if((m=s.match(/^Negative \((left|down)\)$/)))return `負方向（${JA_TEXT[m[1]]}）`;
+  if((m=s.match(/^Axis name\tNumber of steps[\s\S]*$/)))return s.replace(/^Axis name\tNumber of steps/m,'軸名\t移動回数');
+  if((m=s.match(/^(.+) ([xy]) shared variable$/i)))return `${m[1]} ${m[2].toUpperCase()}軸の共有変数`;
+  if((m=s.match(/^(.+) ([xy]) movement direction$/i)))return `${m[1]} ${m[2].toUpperCase()}軸の移動方向`;
+  if((m=s.match(/^(.+) ([xy]) movement multiplier$/i)))return `${m[1]} ${m[2].toUpperCase()}軸の移動倍率`;
+  if((m=s.match(/^\((\d+),(\d+)\)(.*)$/)))return `(${m[1]},${m[2]})${m[3].replace(' · Start (S)',' · 開始（S）').replace(' · Finish (G)',' · ゴール（G）').replace(' · Current position (O)',' · 現在位置（O）')}`;
+  if((m=s.match(/^Current shared value: (-?\d+)$/)))return `現在の共有値：${m[1]}`;
+  if((m=s.match(/^Current (\([^)]+\)|outside) · S (\([^)]+\)) · G (\([^)]+\))$/)))return `現在位置 ${m[1]==='outside'?'範囲外':m[1]} · 開始 ${m[2]} · ゴール ${m[3]}`;
+  if((m=s.match(/^(\d+) (increase|decrease)s? of (.+)$/)))return `${m[3]} を ${m[1]} 回${m[2]==='increase'?'増加':'減少'}`;
+  if((m=s.match(/^Total: (\d+) individual shared-variable movements · (\d+) grouped instructions(.*)$/)))return `合計：共有変数の移動 ${m[1]} 回 · まとめた指示 ${m[2]} 件${translateStats(m[3])}`;
+  if((m=s.match(/^Grouped instruction (\d+) of (\d+) · movements (\d+)–(\d+) · (\d+) of (\d+) groups completed\.$/)))return `まとめた指示 ${m[1]} / ${m[2]} · 移動 ${m[3]}～${m[4]} 手目 · ${m[5]} / ${m[6]} グループ完了。`;
+  if((m=s.match(/^Ready before grouped instruction 1 of (\d+)\. Each Next\/Play advances one whole grouped instruction\.$/)))return `まとめた指示 ${m[1]} 件の開始前です。「次へ」または「再生」で指示を1件ずつ進めます。`;
+  if((m=s.match(/^Showing state after (\d+) of (\d+) individual movements\. Each Next\/Play advances one movement\.$/)))return `全 ${m[2]} 手中 ${m[1]} 手終了時点を表示しています。「次へ」または「再生」で1手ずつ進めます。`;
+  if((m=s.match(/^All walls removed from (.+)\. Start \(S\) and finish \(G\) were preserved\.$/)))return `${m[1]} の壁をすべて削除しました。開始（S）とゴール（G）は保持されています。`;
+  if((m=s.match(/^Maze repositioned\. Its freeform location will be included in puzzle exports\.$/)))return '迷路カードを移動しました。自由配置の位置はパズルの書き出しデータに保存されます。';
+  if((m=s.match(/^Applied (.+) to (.+)\. Find a new solution\.$/)))return `${m[2]} に ${({ 'mirror across X axis':'X軸反転','mirror across Y axis':'Y軸反転','mirror across diagonal y = x':'対角線 y = x の反転','90° clockwise rotation':'時計回り90°回転','180° rotation':'180°回転','90° counterclockwise rotation':'反時計回り90°回転' })[m[1]]||m[1]} を適用しました。新しい解を検索してください。`;
+  if((m=s.match(/^([XY]) axis: (.+)$/)))return `${m[1]}軸：${m[2]}`;
+  if((m=s.match(/^Blocked: at least one maze would enter a white wall or cross its boundary\.$/)))return '移動できません：少なくとも1つの迷路で白い壁に入るか、境界を越えてしまいます。';
+  if((m=s.match(/^Searching for a shortest path…$/)))return '最短経路を検索しています…';
+  if((m=s.match(/^Shortest solution found: BFS exhausted every shallower state before reaching the goal\.$/)))return '最短解が見つかりました。BFS はゴールより浅いすべての状態を調べ尽くしました。';
+  if((m=s.match(/^Solver error: (.*)$/)))return 'ソルバーエラー：'+m[1];
+  if((m=s.match(/^Puzzle exported\. The JSON file contains (\d+) mazes and (\d+) variables\.$/)))return `パズルを書き出しました。JSON ファイルには迷路 ${m[1]} 個、変数 ${m[2]} 個が含まれます。`;
+  if((m=s.match(/^Imported (\d+) mazes and (\d+) shared variables\. Review the settings, then solve or edit the puzzle\.$/)))return `迷路 ${m[1]} 個と共有変数 ${m[2]} 個を読み込みました。設定を確認してから、パズルを解くか編集してください。`;
+  if((m=s.match(/^The origin of (.+) is a wall or outside its boundary\.$/)))return `${m[1]} の原点が壁または迷路の境界外にあります。`;
+  if((m=s.match(/^Search limit reached\. Increase the limit or simplify the puzzle layouts\.$/)))return '検索上限に達しました。上限を増やすか、迷路の構成を簡単にしてください。';
+  if((m=s.match(/^No solution exists with the current mazes and axis assignments\.$/)))return '現在の迷路と軸の割り当てでは解が存在しません。';
+  if((m=s.match(/^Import failed: (.*)$/)))return '読み込みに失敗しました：'+translateError(m[1]);
+  if((m=s.match(/^Pasted solution table validated: (\d+) legal movements in (\d+) ordered rows; all maze finishes reached\. Importing a path does not establish that it is shortest\.$/)))return `貼り付けた解の表を検証しました：${m[2]} 行、合法な移動 ${m[1]} 回です。すべての迷路がゴールに到達しました。経路を読み込んだだけでは最短であることは証明されません。`;
+  if((m=s.match(/^Solution import failed: (.*)$/)))return '解の読み込みに失敗しました：'+translateError(m[1]);
+  if((m=s.match(/^Solution table copied\. Paste it directly into a spreadsheet, document, or the solution paste area\.$/)))return '解の表をコピーしました。スプレッドシート、文書、または解の貼り付け欄に直接貼り付けられます。';
+  if((m=s.match(/^Clipboard access was blocked, so the solution table has been placed in the paste area and selected\. Copy it with Ctrl\+C\.$/)))return 'クリップボードへのアクセスが拒否されたため、解の表を貼り付け欄に挿入して選択しました。Ctrl+C でコピーしてください。';
+  if((m=s.match(/^Settings changed\. Find a new solution\.$/)))return '設定が変更されました。新しい解を検索してください。';
+  if((m=s.match(/^Edit history restored\.$/)))return '編集履歴を復元しました。';
+  if((m=s.match(/^Undid the last maze edit\.$/)))return '直前の迷路編集を元に戻しました。';
+  if((m=s.match(/^Redid the maze edit\.$/)))return '迷路編集をやり直しました。';
+  if((m=s.match(/^All positions reset to their S cells\.$/)))return 'すべての位置を開始マス S に戻しました。';
+  if((m=s.match(/^Maze count updated to (\d+)\.$/)))return `迷路数を ${m[1]} 個に変更しました。`;
+  if((m=s.match(/^Shared variable count updated to (\d+)\.$/)))return `共有変数の数を ${m[1]} 個に変更しました。`;
+  if((m=s.match(/^All mazes resized to (\d+) × (\d+)\.$/)))return `すべての迷路を ${m[1]} × ${m[2]} にリサイズしました。`;
+  if((m=s.match(/^(.+) changed by one (increase|decrease)\.$/)))return `${m[1]} を1回${m[2]==='increase'?'増加':'減少'}しました。`;
+  return null;
+}
+function translateSize(s){return s.replace(/(\d+)×(\d+) grids/g,'$1×$2 グリッド').replace(/mixed grid sizes \((.*)\)/,'混在するグリッドサイズ（$1）');}
+function translateStats(s){return s.replace(/ · (\d+) states discovered · (\d+) states expanded\./,' · 発見状態数 $1 · 展開状態数 $2').replace(/ · Imported path; search statistics unavailable\./,' · 読み込まれた経路（検索統計なし）');}
+function translateError(s){
+  const exact={
+    'This file does not contain a maze project.':'このファイルには迷路プロジェクトが含まれていません。',
+    'A project must contain between 2 and 12 mazes.':'プロジェクトには2～12個の迷路が必要です。',
+    'A project must contain between 1 and 12 shared variables.':'プロジェクトには1～12個の共有変数が必要です。',
+    'The solution file has no valid movement path or exceeds the import size limit.':'解ファイルに有効な移動経路がないか、読み込み上限を超えています。',
+    'The imported movements are legal, but the final state does not place every maze on its finish cell.':'読み込んだ移動は合法ですが、最終状態ですべての迷路がゴールに到達していません。',
+    'The pasted solution table is empty or could not be read.':'貼り付けた解の表が空か、読み取れませんでした。',
+    'Paste a two-column solution table into the box first.':'先に2列の解の表を入力欄に貼り付けてください。',
+    'Clipboard access is unavailable.':'クリップボードを利用できません。'
+  };
+  if(exact[s])return exact[s];
+  if((m=s.match(/^Row (\d+) must contain exactly two columns: axis name and number of steps\.$/)))return `${m[1]} 行目は軸名と移動回数の2列にしてください。`;
+  if((m=s.match(/^Row (\d+) is missing an axis name or step count\.$/)))return `${m[1]} 行目に軸名または移動回数がありません。`;
+  if((m=s.match(/^Unknown axis name "(.+)" in row (\d+)\. Axis names must match the current puzzle\.$/)))return `${m[2]} 行目の軸名「${m[1]}」は不明です。現在のパズルの軸名と一致させてください。`;
+  if((m=s.match(/^The step count in row (\d+) must be a signed whole number\.$/)))return `${m[1]} 行目の移動回数は符号付き整数で入力してください。`;
+  if((m=s.match(/^The imported solution exceeds one million individual movements\.$/)))return '読み込む解の移動回数が100万手を超えています。';
+  if((m=s.match(/^Invalid movement at step (\d+)\.$/)))return `${m[1]} 手目の移動データが無効です。`;
+  if((m=s.match(/^Movement (\d+) \((increase|decrease) (.+)\) hits a wall or boundary in at least one maze\.$/)))return `${m[1]} 手目（${m[3]} の${m[2]==='increase'?'増加':'減少'}）で、少なくとも1つの迷路の壁または境界に接触します。`;
+  let m;if((m=s.match(/^Invalid dimensions in maze (\d+)\.$/)))return `迷路 ${m[1]} のサイズが無効です。`;
+  if((m=s.match(/^Invalid start or finish cell in maze (\d+)\.$/)))return `迷路 ${m[1]} の開始またはゴールのマスが無効です。`;
+  if((m=s.match(/^Invalid wall cell in maze (\d+)\.$/)))return `迷路 ${m[1]} の壁マスが無効です。`;
+  if((m=s.match(/^The start or finish is marked as a wall in maze (\d+)\.$/)))return `迷路 ${m[1]} で開始またはゴールのマスが壁になっています。`;
+  return s;
+}
+function translateEnglish(source){
+  const trimmed=source.trim();if(!trimmed)return source;
+  const leading=source.match(/^\s*/)?.[0]||'',trailing=source.match(/\s*$/)?.[0]||'';
+  const core=trimmed;
+  const translated=JA_TEXT[core]??translateDynamicEnglish(core)??core;
+  return leading+translated+trailing;
+}
+function processI18nText(node){
+  const current=node.nodeValue;
+  let source;
+  if(i18nTextSource.has(node)&&current===i18nTextLast.get(node))source=i18nTextSource.get(node);
+  else{i18nTextSource.set(node,current);source=current;}
+  const result=uiLanguage==='ja'?translateEnglish(source):source;
+  i18nTextLast.set(node,result);
+  if(current!==result)node.nodeValue=result;
+}
+function processI18nAttribute(el,name){
+  let sources=i18nAttrSource.get(el);if(!sources){sources={};i18nAttrSource.set(el,sources);}
+  let lasts=i18nAttrLast.get(el);if(!lasts){lasts={};i18nAttrLast.set(el,lasts);}
+  const current=el.getAttribute(name);if(current===null)return;
+  const source=Object.prototype.hasOwnProperty.call(sources,name)&&current===lasts[name]?sources[name]:(sources[name]=current);
+  const result=uiLanguage==='ja'?translateEnglish(source):source;lasts[name]=result;
+  if(current!==result)el.setAttribute(name,result);
+}
+function walkI18n(node){
+  if(node.nodeType===Node.TEXT_NODE){processI18nText(node);return;}
+  if(node.nodeType!==Node.ELEMENT_NODE)return;
+  const tag=node.tagName;if(tag==='SCRIPT'||tag==='STYLE')return;
+  for(const attr of ['title','placeholder','aria-label'])processI18nAttribute(node,attr);
+  for(const child of node.childNodes)walkI18n(child);
+}
+function applyUiLanguage(){
+  document.documentElement.lang=uiLanguage;
+  document.title=uiLanguage==='ja'?'連動迷路ソルバー':'Coupled Maze Solver';
+  walkI18n(document.body);
+}
+function initLanguageToggle(){
+  try{const saved=localStorage.getItem('coupledMazeSolverLanguage');if(saved==='ja'||saved==='en')uiLanguage=saved;}catch(_e){}
+  const selector=$('languageToggle');selector.value=uiLanguage;
+  selector.addEventListener('change',()=>{
+    uiLanguage=selector.value==='ja'?'ja':'en';
+    try{localStorage.setItem('coupledMazeSolverLanguage',uiLanguage);}catch(_e){}
+    applyUiLanguage();
+  });
+  applyUiLanguage();
+  const observer=new MutationObserver(records=>{
+    for(const record of records){
+      if(record.type==='characterData')processI18nText(record.target);
+      else if(record.type==='attributes')processI18nAttribute(record.target,record.attributeName);
+      else for(const node of record.addedNodes)walkI18n(node);
+    }
+  });
+  observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['title','placeholder','aria-label']});
+}
+
+const clamp=(v,min,max,def)=>Math.max(min,Math.min(max,parseInt(v,10)||def));
+const START_Q=()=>Array(variableNames.length).fill(0);
+const colorForVariable=i=>VARIABLE_PALETTE[i%VARIABLE_PALETTE.length];
+
+function buildImportedMaze(spec){
+  const w=10,h=10,walls=new Set();
+  // Keep the source's 9x9 corridor cells; repeat its outer edge to fill 10x10.
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const sourceX=Math.min(x,8),sourceYFromTop=8-Math.min(y,8);
+    if(spec.rows[sourceYFromTop][sourceX]!== '#')walls.add(y*w+x);
+  }
+  return {name:spec.name,w,h,walls,start:0,goal:8*w+8,color:spec.color,
+    x:{v:spec.xVar,sign:1,scale:2,labelReverse:false,labelsFollowMultiplier:true,labelSpacing:2},
+    y:{v:spec.yVar,sign:1,scale:2,labelReverse:false,labelsFollowMultiplier:true,labelSpacing:2}};
+}
+function fresh(i){
+  const n=variableNames.length;
+  return {name:'Maze '+(i+1),w:10,h:10,walls:new Set(),start:0,goal:99,
+    color:['#249b70','#3986d8','#a36bd0','#d78b36','#d65d77','#249fa4'][i%6],
+    x:{v:i%n,sign:1,scale:1,labelReverse:false,labelsFollowMultiplier:true,labelSpacing:1},
+    y:{v:(i+1)%n,sign:1,scale:1,labelReverse:false,labelsFollowMultiplier:true,labelSpacing:1}};
+}
+// No mazes are instantiated here. The embedded DEFAULT_PROJECT is loaded at startup
+// after project normalization functions have been defined.
+mazes=[];
+mazeOrder=[];
+mazePositions=[];
+q=START_Q();
+
+function cloneEditorState(){
+  return {variableNames:[...variableNames],mazes:mazes.map(m=>({name:m.name,w:m.w,h:m.h,walls:[...m.walls],start:m.start,goal:m.goal,color:m.color,
+    x:{...m.x},y:{...m.y}})),mazeOrder:[...mazeOrder],mazePositions:mazePositions.map(pos=>pos?{...pos}:null),snapCardsToGrid,editing,q:[...q]};
+}
+function pushHistory(){
+  historyPast.push(cloneEditorState());
+  if(historyPast.length>HISTORY_LIMIT)historyPast.shift();
+  historyFuture=[];
+  updateHistoryButtons();
+}
+function restoreEditorState(data,message){
+  variableNames=[...data.variableNames];
+  mazes=data.mazes.map(m=>({...m,walls:new Set(m.walls),x:{...m.x},y:{...m.y}}));
+  mazeOrder=[...data.mazeOrder];
+  mazePositions=(data.mazePositions||[]).map(pos=>pos?{...pos}:null);ensureMazePositions();
+  snapCardsToGrid=!!data.snapCardsToGrid;
+  editing=Math.min(data.editing,mazes.length-1);
+  q=[...data.q];
+  invalidate(message||'Edit history restored.');
+  render();
+  updateHistoryButtons();
+}
+function undo(){
+  if(!historyPast.length)return;
+  historyFuture.push(cloneEditorState());
+  const previous=historyPast.pop();
+  restoreEditorState(previous,'Undid the last maze edit.');
+}
+function redo(){
+  if(!historyFuture.length)return;
+  historyPast.push(cloneEditorState());
+  const next=historyFuture.pop();
+  restoreEditorState(next,'Redid the maze edit.');
+}
+function updateHistoryButtons(){
+  $('undo').disabled=historyPast.length===0;
+  $('redo').disabled=historyFuture.length===0;
+}
+
+function stopPlayback(){
+  if(timer!==null){clearInterval(timer);timer=null;}
+  $('play').textContent='▶ Play';
+}
+function invalidate(message='Settings changed. Find a new solution.'){
+  solution=null;stopPlayback();$('solution').hidden=true;$('playback').hidden=true;$('exportSolution').disabled=true;$('status').textContent=message;
+}
+function resizeMaze(m,w,h){
+  const oldW=m.w,oldH=m.h,oldWalls=m.walls;
+  const remap=k=>{
+    const x=k%oldW,y=Math.floor(k/oldW);
+    const nx=Math.min(w-1,Math.round(x*(w-1)/Math.max(1,oldW-1)));
+    const ny=Math.min(h-1,Math.round(y*(h-1)/Math.max(1,oldH-1)));
+    return ny*w+nx;
+  };
+  m.walls=new Set([...oldWalls].map(remap));
+  m.start=remap(m.start);m.goal=remap(m.goal);
+  if(m.start===m.goal)m.goal=w*h-1;
+  m.w=w;m.h=h;m.walls.delete(m.start);m.walls.delete(m.goal);
+}
+
+// Pure mathematical engine: only maze geometry and shared-variable state.
+const Solver=(()=>{
+  function position(maze,state){
+    const x0=maze.start%maze.w,y0=Math.floor(maze.start/maze.w);
+    return [x0+maze.x.sign*maze.x.scale*state[maze.x.v],y0+maze.y.sign*maze.y.scale*state[maze.y.v]];
+  }
+  // Supercover traversal includes side cells when a diagonal move crosses a corner.
+  function traceCells(x0,y0,x1,y1){
+    const dx=x1-x0,dy=y1-y0,nx=Math.abs(dx),ny=Math.abs(dy),sx=Math.sign(dx),sy=Math.sign(dy);
+    let x=x0,y=y0,ix=0,iy=0;const cells=[[x,y]];
+    const add=(a,b)=>{if(!cells.some(c=>c[0]===a&&c[1]===b))cells.push([a,b]);};
+    while(ix<nx||iy<ny){
+      const lhs=(1+2*ix)*ny,rhs=(1+2*iy)*nx;
+      if(lhs===rhs){if(sx)add(x+sx,y);if(sy)add(x,y+sy);x+=sx;y+=sy;ix++;iy++;add(x,y);}
+      else if(lhs<rhs){x+=sx;ix++;add(x,y);}
+      else{y+=sy;iy++;add(x,y);}
+    }
+    return cells;
+  }
+  function validCell(maze,x,y){return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&x<maze.w&&y>=0&&y<maze.h&&!maze.walls.has(y*maze.w+x);}
+  function transition(state,variable,delta,allMazes){
+    const next=state.slice();next[variable]+=delta;
+    for(const maze of allMazes){
+      const from=position(maze,state),to=position(maze,next);
+      for(const [x,y] of traceCells(from[0],from[1],to[0],to[1]))if(!validCell(maze,x,y))return null;
+    }
+    return next;
+  }
+  function isGoal(state,allMazes){
+    return allMazes.every(maze=>{const p=position(maze,state);return p[0]===maze.goal%maze.w&&p[1]===Math.floor(maze.goal/maze.w);});
+  }
+  function group(path){
+    const groups=[];
+    for(const [v,d] of path){const last=groups[groups.length-1];if(last&&last.v===v&&last.d===d)last.n++;else groups.push({v,d,n:1});}
+    return groups;
+  }
+  function solve(allMazes,active,maxStates){
+    const start=START_Q();
+    for(const maze of allMazes){const p=position(maze,start);if(!validCell(maze,p[0],p[1]))return {ok:false,reason:'The origin of '+maze.name+' is a wall or outside its boundary.'};}
+    const startKey=start.join(','),queue=[start],parents=new Map([[startKey,null]]),via=new Map(),actions=active.flatMap(v=>[[v,-1],[v,1]]);
+    let head=0,found=null,expanded=0;
+    while(head<queue.length&&queue.length<maxStates){
+      const state=queue[head++],stateKey=state.join(',');
+      if(isGoal(state,allMazes)){found=stateKey;break;}
+      expanded++;
+      for(const [v,d] of actions){const next=transition(state,v,d,allMazes);if(!next)continue;const nextKey=next.join(',');if(parents.has(nextKey))continue;
+        parents.set(nextKey,stateKey);via.set(nextKey,[v,d]);queue.push(next);}
+    }
+    if(found===null)return {ok:false,reason:queue.length>=maxStates?'Search limit reached. Increase the limit or simplify the puzzle layouts.':'No solution exists with the current mazes and axis assignments.',visited:queue.length,expanded};
+    const path=[],states=[];let cursor=found;
+    while(cursor!==null){states.push(cursor.split(',').map(Number));const parent=parents.get(cursor);if(parent===null)break;path.push(via.get(cursor));cursor=parent;}
+    path.reverse();states.reverse();
+    return {ok:true,path,states,groups:group(path),visited:queue.length,expanded};
+  }
+  return {position,transition,isGoal,group,solve};
+})();
+
+function activeVariables(){return variableNames.map((_,i)=>i).filter(i=>mazes.some(m=>m.x.v===i||m.y.v===i));}
+function axisLabelSpacing(axis){return axis.labelsFollowMultiplier===false?Math.max(1,Math.min(10,Number(axis.labelSpacing)||axis.scale||1)):Math.max(1,Math.min(10,Number(axis.scale)||1));}
+function tickPositions(size,spacing=1){const interval=Math.max(1,Math.min(10,Math.trunc(Number(spacing)||1))),positions=[];for(let i=0;i<size;i+=interval)positions.push(i);return positions;}
+function tickNumber(index,size,reversed=false,spacing=1){const positions=tickPositions(size,spacing),found=positions.indexOf(index);if(found<0)return '';return String(reversed?positions.length-found:found+1);}
+function coordText(m,k){return '('+(k%m.w+1)+','+(Math.floor(k/m.w)+1)+')';}
+function axisPositionText(m,axis,coordinate){const a=m[axis],size=axis==='x'?m.w:m.h,n=tickNumber(coordinate,size,a.labelReverse,axisLabelSpacing(a)),displayCoordinate=a.labelReverse?size-coordinate:coordinate+1;return n?variableNames[a.v]+n:variableNames[a.v]+'@'+displayCoordinate;}
+function refreshDescriptions(){
+  const sizeSet=[...new Set(mazes.map(m=>m.w+'×'+m.h))];
+  const sizeText=sizeSet.length===1?sizeSet[0]+' grids':'mixed grid sizes ('+sizeSet.join(', ')+')';
+  $('appSummary').textContent=mazes.length+' mazes · '+variableNames.length+' shared variables · '+sizeText+'.';
+  $('globalDescription').textContent='Current project: '+mazes.length+' mazes, '+variableNames.length+' shared variables, '+sizeText+'. Global resizing changes every maze to the selected width and height.';
+  $('variableDescription').textContent='There are '+variableNames.length+' editable shared variables. A leading + or − is part of a variable name, not a movement direction.';
+  $('axesDescription').textContent='Configure both axes of all '+mazes.length+' mazes. Assign a shared variable and movement multiplier to each axis. Reversing coordinate numbering also reverses physical movement: positive X moves left instead of right, or positive Y moves down instead of up. Coordinate labels can follow the multiplier or use a separate interval.';
+  $('manualDescription').textContent='Change one of the '+activeVariables().length+' currently assigned shared variables; all connected maze axes move together.';
+  $('solverDescription').textContent='Find the shortest legal sequence for '+mazes.length+' mazes using '+activeVariables().length+' active shared variables. Every maze must reach its finish simultaneously.';
+  $('footerDescription').textContent='Project currently contains '+mazes.length+' mazes and '+variableNames.length+' shared variables. Increasing an X axis normally moves right and increasing a Y axis normally moves up. Reversing an axis numbering also reverses its physical movement direction.';
+  const m=mazes[editing];
+  if(m)$('editorDescription').textContent=m.name+' · '+m.w+' × '+m.h+' cells · X uses '+variableNames[m.x.v]+' · Y uses '+variableNames[m.y.v]+'.';
+}
+function renderVariables(){
+  const box=$('variables');box.innerHTML='';
+  variableNames.forEach((name,i)=>{
+    const label=document.createElement('label');label.className='field';label.textContent='Shared variable '+(i+1);
+    const input=document.createElement('input');input.value=name;
+    input.addEventListener('change',()=>{
+      const clean=input.value.trim();if(!clean||clean===variableNames[i])return;
+      pushHistory();variableNames[i]=clean;render();if(solution)renderSolution();
+    });
+    label.append(input);box.append(label);
+  });
+}
+// Apply a geometric transformation to the selected maze while preserving the
+// meaning of the shared-variable state. Cell coordinates use x right, y up.
+function transformSelectedMaze(kind){
+  const m=mazes[editing];
+  if(!m)return;
+  const oldW=m.w,oldH=m.h;
+  const oldX={...m.x},oldY={...m.y};
+  let newW=oldW,newH=oldH;
+  let mapPoint;
+  const validKinds=['mirrorX','mirrorY','mirrorDiagonal','rotateCW','rotate180','rotateCCW'];
+  if(!validKinds.includes(kind))return;
+  // Record the complete pre-transform state before changing either the geometry or axes.
+  pushHistory();
+  const flipAxis=axis=>{
+    const sign=axis.sign===-1?1:-1;
+    return {...axis,sign,labelReverse:sign===-1};
+  };
+  switch(kind){
+    case 'mirrorX':
+      mapPoint=(x,y)=>[x,oldH-1-y];
+      m.x=oldX;m.y=flipAxis(oldY);
+      break;
+    case 'mirrorY':
+      mapPoint=(x,y)=>[oldW-1-x,y];
+      m.x=flipAxis(oldX);m.y=oldY;
+      break;
+    case 'mirrorDiagonal':
+      mapPoint=(x,y)=>[y,x];
+      newW=oldH;newH=oldW;
+      m.x=oldY;m.y=oldX;
+      break;
+    case 'rotateCW':
+      mapPoint=(x,y)=>[oldH-1-y,x];
+      newW=oldH;newH=oldW;
+      m.x=flipAxis(oldY);m.y=oldX;
+      break;
+    case 'rotate180':
+      mapPoint=(x,y)=>[oldW-1-x,oldH-1-y];
+      m.x=flipAxis(oldX);m.y=flipAxis(oldY);
+      break;
+    case 'rotateCCW':
+      mapPoint=(x,y)=>[y,oldW-1-x];
+      newW=oldH;newH=oldW;
+      m.x=oldY;m.y=flipAxis(oldX);
+      break;
+    default:return;
+  }
+  const remapCell=k=>{
+    const x=k%oldW,y=Math.floor(k/oldW),[nx,ny]=mapPoint(x,y);
+    return ny*newW+nx;
+  };
+  // Capture source geometry before replacing the dimensions.
+  m.walls=new Set([...m.walls].map(remapCell));
+  m.start=remapCell(m.start);
+  m.goal=remapCell(m.goal);
+  m.w=newW;m.h=newH;
+  // The axis configuration changes above are a coordinate-basis transform.
+  // Keeping q unchanged means the visible pin is transformed with the maze.
+  m.walls.delete(m.start);m.walls.delete(m.goal);
+  invalidate('Applied '+transformLabel(kind)+' to '+m.name+'. Find a new solution.');
+  render();
+}
+function transformLabel(kind){
+  return ({mirrorX:'mirror across X axis',mirrorY:'mirror across Y axis',mirrorDiagonal:'mirror across diagonal y = x',rotateCW:'90° clockwise rotation',rotate180:'180° rotation',rotateCCW:'90° counterclockwise rotation'})[kind]||'transformation';
+}
+
+function renderEdit(){
+  const select=$('edit');select.innerHTML='';
+  mazes.forEach((m,i)=>{const option=document.createElement('option');option.value=String(i);option.textContent=m.name;select.append(option);});
+  editing=Math.min(editing,mazes.length-1);select.value=String(editing);
+  const m=mazes[editing],box=$('mazeSettings');box.innerHTML='';
+  const fields=[
+    ['Name',m.name,'text',v=>{m.name=v.trim()||'Maze '+(editing+1);}],
+    ['Width',m.w,'number',v=>resizeMaze(m,clamp(v,2,30,10),m.h)],
+    ['Height',m.h,'number',v=>resizeMaze(m,m.w,clamp(v,2,30,10))],
+    ['Path color',m.color,'color',v=>{m.color=v;}]
+  ];
+  for(const [title,value,type,apply] of fields){
+    const label=document.createElement('label');label.className='field';label.textContent=title;
+    const input=document.createElement('input');input.type=type;input.value=value;
+    if(type==='number'){input.min='2';input.max='30';}
+    input.addEventListener('change',()=>{if(String(input.value)===String(value))return;pushHistory();apply(input.value);q=START_Q();invalidate();render();});
+    label.append(input);box.append(label);
+  }
+  refreshDescriptions();
+}
+
+function createArrowOverlay(maze,index,fromState,toState,move){
+  const from=Solver.position(maze,fromState),to=Solver.position(maze,toState);
+  if(from[0]===to[0]&&from[1]===to[1])return null;
+  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+  svg.setAttribute('class','movement-overlay');svg.setAttribute('viewBox','0 0 1000 1000');svg.setAttribute('preserveAspectRatio','none');svg.setAttribute('aria-hidden','true');
+  const x1=(from[0]+.5)/maze.w*1000,y1=(maze.h-from[1]-.5)/maze.h*1000;
+  const tx=(to[0]+.5)/maze.w*1000,ty=(maze.h-to[1]-.5)/maze.h*1000;
+  const dx=tx-x1,dy=ty-y1,len=Math.hypot(dx,dy);
+  if(!len)return null;
+  const ux=dx/len,uy=dy/len,px=-uy,py=ux;
+  // Stop the arrow tip just outside the destination cell so the O marker stays unobscured.
+  const cellSize=Math.min(1000/maze.w,1000/maze.h);
+  const headLength=Math.min(cellSize*.42,len*.43),halfWidth=cellSize*.30;
+  const tipX=tx-ux*cellSize*.48,tipY=ty-uy*cellSize*.48;
+  const baseX=tipX-ux*headLength,baseY=tipY-uy*headLength;
+  const lineEndX=baseX+ux*2,lineEndY=baseY+uy*2;
+  const under=document.createElementNS(ns,'line');
+  under.setAttribute('x1',x1);under.setAttribute('y1',y1);under.setAttribute('x2',lineEndX);under.setAttribute('y2',lineEndY);
+  under.setAttribute('stroke','#fff');under.setAttribute('stroke-width',String(cellSize*.31));under.setAttribute('opacity','.9');svg.append(under);
+  const line=document.createElementNS(ns,'line');
+  line.setAttribute('x1',x1);line.setAttribute('y1',y1);line.setAttribute('x2',lineEndX);line.setAttribute('y2',lineEndY);
+  line.setAttribute('stroke',MOVEMENT_ARROW_COLOR);line.setAttribute('stroke-width',String(cellSize*.22));line.setAttribute('opacity','1');svg.append(line);
+  const head=document.createElementNS(ns,'polygon');
+  const p1=tipX+','+tipY,p2=(baseX+px*halfWidth)+','+(baseY+py*halfWidth),p3=(baseX-px*halfWidth)+','+(baseY-py*halfWidth);
+  head.setAttribute('points',p1+' '+p2+' '+p3);head.setAttribute('fill',MOVEMENT_ARROW_COLOR);head.setAttribute('stroke',MOVEMENT_ARROW_COLOR);head.setAttribute('stroke-width','2');head.setAttribute('stroke-linejoin','round');svg.append(head);
+  return svg;
+}
+function ensureMazePositions(){
+  if(!Array.isArray(mazePositions))mazePositions=[];
+  mazePositions.length=mazes.length;
+  for(let i=0;i<mazes.length;i++){
+    const pos=mazePositions[i];
+    if(!pos||!Number.isFinite(Number(pos.x))||!Number.isFinite(Number(pos.y)))mazePositions[i]=null;
+    else mazePositions[i]={x:Math.max(0,Number(pos.x)),y:Math.max(0,Number(pos.y)),z:Number.isFinite(Number(pos.z))?Number(pos.z):1};
+  }
+}
+function applyWorkspaceLayout(){
+  const workspace=$('boards'),cards=[...workspace.querySelectorAll('.maze-card')];
+  if(!cards.length){workspace.style.height='480px';return;}
+  ensureMazePositions();
+  topCardZ=Math.max(topCardZ,...mazePositions.filter(Boolean).map(pos=>pos.z||1));
+  const cardWidth=330,gap=18,available=Math.max(720,workspace.clientWidth||720);
+  const columns=Math.max(1,Math.floor((available+gap)/(cardWidth+gap)));
+  const defaultCardHeight=cards[0].getBoundingClientRect().height||430;
+  cards.forEach((card,order)=>{
+    const id=Number(card.dataset.mazeId);
+    if(!mazePositions[id]){
+      const col=order%columns,row=Math.floor(order/columns);
+      mazePositions[id]={x:8+col*(cardWidth+gap),y:8+row*(defaultCardHeight+gap),z:++topCardZ};
+    }
+    const pos=mazePositions[id];
+    card.style.left=pos.x+'px';card.style.top=pos.y+'px';card.style.zIndex=String(pos.z||1);
+  });
+  const bottom=Math.max(...cards.map(card=>{
+    const id=Number(card.dataset.mazeId),pos=mazePositions[id];
+    return pos.y+card.offsetHeight;
+  }));
+  const right=Math.max(...cards.map(card=>{
+    const id=Number(card.dataset.mazeId),pos=mazePositions[id];
+    return pos.x+card.offsetWidth;
+  }));
+  workspace.style.height=Math.max(480,bottom+18)+'px';
+  workspace.style.width=Math.max(workspace.parentElement.clientWidth||720,right+18,720)+'px';
+}
+function beginCardDrag(event,mazeId,card,handle){
+  if(event.button!==undefined&&event.button!==0)return;
+  event.preventDefault();
+  const scroll=$('mazeWorkspaceScroll'),workspace=$('boards'),pos=mazePositions[mazeId];
+  const wsRect=workspace.getBoundingClientRect();
+  activeCardDrag={mazeId,pointerId:event.pointerId,handle,card,startX:event.clientX,startY:event.clientY,
+    offsetX:event.clientX-wsRect.left+scroll.scrollLeft-pos.x,
+    offsetY:event.clientY-wsRect.top+scroll.scrollTop-pos.y,original:{...pos},moved:false};
+  try{handle.setPointerCapture(event.pointerId);}catch(_e){}
+}
+function moveCardDrag(event){
+  const drag=activeCardDrag;if(!drag||event.pointerId!==drag.pointerId)return;
+  const dx=event.clientX-drag.startX,dy=event.clientY-drag.startY;
+  if(!drag.moved&&Math.hypot(dx,dy)<4)return;
+  if(!drag.moved){pushHistory();drag.moved=true;drag.card.classList.add('dragging');drag.card.style.zIndex=String(++topCardZ);}
+  const scroll=$('mazeWorkspaceScroll'),workspace=$('boards'),rect=workspace.getBoundingClientRect();
+  let x=Math.max(0,event.clientX-rect.left+scroll.scrollLeft-drag.offsetX);
+  let y=Math.max(0,event.clientY-rect.top+scroll.scrollTop-drag.offsetY);
+  if(snapCardsToGrid){const grid=18;x=Math.round(x/grid)*grid;y=Math.round(y/grid)*grid;}
+  mazePositions[drag.mazeId]={x,y,z:topCardZ};
+  drag.card.style.left=x+'px';drag.card.style.top=y+'px';drag.card.style.zIndex=String(topCardZ);
+  const neededHeight=y+drag.card.offsetHeight+18,neededWidth=x+drag.card.offsetWidth+18;
+  if(neededHeight>workspace.offsetHeight)workspace.style.height=neededHeight+'px';
+  if(neededWidth>workspace.offsetWidth)workspace.style.width=neededWidth+'px';
+}
+function endCardDrag(event){
+  const drag=activeCardDrag;if(!drag||event.pointerId!==drag.pointerId)return;
+  drag.card.classList.remove('dragging');
+  if(drag.moved){$('status').textContent='Maze repositioned. Its freeform location will be included in puzzle exports.';}
+  activeCardDrag=null;
+}
+function groupedStepEnds(){
+  if(!solution)return [];
+  let total=0;return solution.groups.map(group=>(total+=group.n));
+}
+function playbackNextStep(){
+  if(!solution)return 0;
+  if(playbackMode==='groups')return groupedStepEnds().find(end=>end>step)??solution.path.length;
+  return Math.min(solution.path.length,step+1);
+}
+function playbackPreviousStep(){
+  if(!solution)return 0;
+  if(playbackMode==='groups'){
+    let previous=0;for(const end of groupedStepEnds()){if(end>=step)break;previous=end;}return previous;
+  }
+  return Math.max(0,step-1);
+}
+function playbackArrowStart(){
+  if(!solution||step<=0)return null;
+  if(playbackMode==='groups'){
+    let start=0;for(const group of solution.groups){const end=start+group.n;if(step<=end)return start;start=end;}
+  }
+  return step-1;
+}
+function advancePlayback(){
+  if(!solution)return;
+  const next=playbackNextStep();
+  if(next===step||step>=solution.path.length){stopPlayback();return;}
+  step=next;showStep();if(step>=solution.path.length)stopPlayback();
+}
+function renderBoards(){
+  const box=$('boards');box.innerHTML='';ensureMazePositions();
+  const currentState=solution?solution.states[step]:q;
+  const arrowStart=playbackArrowStart();
+  const previousState=arrowStart===null?null:solution.states[arrowStart];
+  const currentMove=solution&&step>0?solution.path[step-1]:null;
+  mazeOrder.forEach(i=>{
+    const m=mazes[i];if(!m)return;
+    const card=document.createElement('article');card.className='maze-card';card.dataset.mazeId=String(i);
+    const saved=mazePositions[i];if(saved){card.style.left=saved.x+'px';card.style.top=saved.y+'px';card.style.zIndex=String(saved.z||1);}
+    const head=document.createElement('div');head.className='maze-card-head';
+    const drag=document.createElement('button');drag.type='button';drag.className='drag-handle';drag.textContent='↕ Move';drag.title='Drag this maze freely around the workspace';drag.addEventListener('pointerdown',e=>beginCardDrag(e,i,card,drag));
+    const title=document.createElement('h3');title.textContent=m.name;title.style.color=m.color;head.append(drag,title);card.append(head);
+    for(const ax of ['x','y']){
+      const bar=document.createElement('div');bar.className='axis-summary';
+      const direction=m[ax].sign>0?(ax==='x'?'right':'up'):(ax==='x'?'left':'down');
+      const labelDirection=m[ax].labelReverse?'numbering reversed':'numbering forward';
+      bar.textContent=ax.toUpperCase()+' axis: '+variableNames[m[ax].v]+' · positive moves '+direction+' · ×'+m[ax].scale+' · '+labelDirection+' · labels every '+axisLabelSpacing(m[ax])+' cells';card.append(bar);
+    }
+    const p=Solver.position(m,currentState);
+    const boardLayout=document.createElement('div');boardLayout.className='board-layout';
+    const yLabels=document.createElement('div');yLabels.className='y-labels';yLabels.style.gridTemplateRows='repeat('+m.h+',minmax(0,1fr))';
+    for(let y=m.h-1;y>=0;y--){const span=document.createElement('span');const n=tickNumber(y,m.h,m.y.labelReverse,axisLabelSpacing(m.y));span.textContent=n?variableNames[m.y.v]+n:'';yLabels.append(span);}
+    const stage=document.createElement('div');stage.className='board-stage';stage.style.setProperty('--maze-aspect',m.w+' / '+m.h);
+    const board=document.createElement('div');board.className='board';board.style.gridTemplateColumns='repeat('+m.w+',minmax(0,1fr))';board.style.gridTemplateRows='repeat('+m.h+',minmax(0,1fr))';
+    for(let y=m.h-1;y>=0;y--)for(let x=0;x<m.w;x++){
+      const k=y*m.w+x,cell=document.createElement('button');cell.type='button';cell.className='cell';
+      cell.style.background=m.walls.has(k)?'#fff':m.color;if(m.walls.has(k))cell.classList.add('wall');
+      const isStart=k===m.start,isGoal=k===m.goal,isCurrent=p[0]===x&&p[1]===y;
+      if(isStart)cell.classList.add('start');if(isGoal)cell.classList.add('goal');if(isCurrent)cell.classList.add('current');
+      const marks=[];if(isStart)marks.push('S');if(isGoal)marks.push('G');if(isCurrent)marks.push('O');
+      cell.textContent=marks.join('/');cell.title='('+ (x+1)+','+(y+1)+')'+(isStart?' · Start (S)':'')+(isGoal?' · Finish (G)':'')+(isCurrent?' · Current position (O)':'');
+      cell.addEventListener('click',()=>editCell(i,k));board.append(cell);
+    }
+    stage.append(board);
+    if(previousState&&currentMove){const arrow=createArrowOverlay(m,i,previousState,currentState,currentMove);if(arrow)stage.append(arrow);}
+    const xLabels=document.createElement('div');xLabels.className='x-labels';xLabels.style.gridTemplateColumns='repeat('+m.w+',minmax(0,1fr))';
+    for(let x=0;x<m.w;x++){const span=document.createElement('span');const n=tickNumber(x,m.w,m.x.labelReverse,axisLabelSpacing(m.x));span.textContent=n?variableNames[m.x.v]+n:'';xLabels.append(span);}
+    boardLayout.append(yLabels,stage,xLabels);card.append(boardLayout);
+    const foot=document.createElement('p');foot.className='maze-foot';
+    foot.textContent='Current '+(Number.isInteger(p[0])&&Number.isInteger(p[1])?'('+(p[0]+1)+','+(p[1]+1)+')':'outside')+' · S '+coordText(m,m.start)+' · G '+coordText(m,m.goal);
+    card.append(foot);box.append(card);
+  });
+  applyWorkspaceLayout();
+}
+
+function editCell(i,k){
+  if(i!==editing){editing=i;renderEdit();renderBoards();$('edit').value=String(i);return;}
+  const m=mazes[i];let changed=false;
+  if(tool==='wall'){
+    if(k===m.start||k===m.goal)return;
+    pushHistory();if(m.walls.has(k))m.walls.delete(k);else m.walls.add(k);changed=true;
+  }else if(tool==='erase'){
+    if(!m.walls.has(k))return;pushHistory();m.walls.delete(k);changed=true;
+  }else if(tool==='start'){
+    if(m.walls.has(k)||k===m.goal||k===m.start)return;pushHistory();m.start=k;changed=true;
+  }else if(tool==='goal'){
+    if(m.walls.has(k)||k===m.start||k===m.goal)return;pushHistory();m.goal=k;changed=true;
+  }
+  if(changed){q=START_Q();invalidate();renderBoards();renderManual();refreshDescriptions();}
+}
+function renderAxes(){
+  const box=$('axes');box.innerHTML='';
+  mazes.forEach((m,i)=>{
+    const card=document.createElement('div');card.className='axis-edit';const title=document.createElement('strong');title.textContent=m.name;card.append(title);
+    for(const ax of ['x','y']){
+      const label=document.createElement('p');label.className='small';label.textContent=ax.toUpperCase()+' axis';card.append(label);
+      const row=document.createElement('div');row.className='axis-controls';
+      const variable=document.createElement('select');variable.setAttribute('aria-label',m.name+' '+ax+' shared variable');
+      variableNames.forEach((name,j)=>{const o=document.createElement('option');o.value=String(j);o.textContent=name;variable.append(o);});variable.value=String(m[ax].v);
+      variable.addEventListener('change',()=>{pushHistory();m[ax].v=Number(variable.value);q=START_Q();invalidate();render();});
+      const scale=document.createElement('input');scale.type='number';scale.min='1';scale.max='10';scale.value=String(m[ax].scale);scale.title='Grid cells moved per shared-variable step';scale.setAttribute('aria-label',m.name+' '+ax+' movement multiplier');
+      scale.addEventListener('change',()=>{const value=clamp(scale.value,1,10,1);if(value===m[ax].scale)return;pushHistory();m[ax].scale=value;q=START_Q();invalidate();render();});
+      row.append(variable,scale);card.append(row);
+      const reverseLabel=document.createElement('label');reverseLabel.className='axis-reverse';
+      const reverse=document.createElement('input');reverse.type='checkbox';reverse.checked=!!m[ax].labelReverse;
+      reverse.addEventListener('change',()=>{
+        if(reverse.checked===!!m[ax].labelReverse)return;
+        pushHistory();
+        m[ax].labelReverse=reverse.checked;
+        // Coordinate numbering and physical positive movement are one setting:
+        // normal X/Y numbering means right/up; reversed means left/down.
+        m[ax].sign=reverse.checked?-1:1;
+        q=START_Q();invalidate();render();
+      });
+      const reverseText=ax==='x'?'Reverse X numbering + movement (positive moves left)':'Reverse Y numbering + movement (positive moves down)';
+      const text=document.createElement('span');text.textContent=reverseText;reverseLabel.append(reverse,text);card.append(reverseLabel);
+
+      const labelOptions=document.createElement('div');labelOptions.className='axis-label-options';
+      const linkLabel=document.createElement('label');
+      const link=document.createElement('input');link.type='checkbox';link.checked=m[ax].labelsFollowMultiplier!==false;link.title='Link coordinate-label spacing to the movement multiplier';
+      const linkText=document.createElement('span');linkText.textContent='Link label spacing to movement multiplier';linkLabel.append(link,linkText);
+      const spacingLabel=document.createElement('label');
+      const spacingText=document.createElement('span');spacingText.textContent='Label interval';
+      const spacing=document.createElement('input');spacing.type='number';spacing.min='1';spacing.max='10';spacing.step='1';spacing.value=String(link.checked?m[ax].scale:(m[ax].labelSpacing||m[ax].scale));spacing.disabled=link.checked;spacing.title='Number of cells between coordinate labels';
+      const cellsText=document.createElement('span');cellsText.textContent='cells';spacingLabel.append(spacingText,spacing,cellsText);
+      link.addEventListener('change',()=>{pushHistory();m[ax].labelsFollowMultiplier=link.checked;spacing.disabled=link.checked;renderBoards();refreshDescriptions();});
+      spacing.addEventListener('change',()=>{const value=clamp(spacing.value,1,10,1);spacing.value=String(value);if(value===(m[ax].labelSpacing||m[ax].scale))return;pushHistory();m[ax].labelSpacing=value;renderBoards();refreshDescriptions();});
+      labelOptions.append(linkLabel,spacingLabel);card.append(labelOptions);
+    }
+    box.append(card);
+  });
+}
+function renderManual(){
+  const box=$('manual');box.innerHTML='';
+  activeVariables().forEach(v=>{
+    const card=document.createElement('div');card.className='variable-card';const title=document.createElement('strong');title.textContent=variableNames[v];title.style.color=colorForVariable(v);card.append(title);
+    const value=document.createElement('p');value.className='small';value.textContent='Current shared value: '+(q[v]??0);card.append(value);
+    const row=document.createElement('div');row.className='row';
+    for(const d of [-1,1]){const button=document.createElement('button');button.textContent=d<0?'Decrease':'Increase';button.addEventListener('click',()=>manualMove(v,d));row.append(button);}
+    card.append(row);box.append(card);
+  });
+}
+function render(){
+  $('count').value=mazes.length;$('vcount').value=variableNames.length;
+  $('snapToGrid').checked=!!snapCardsToGrid;
+  $('playbackMode').value=playbackMode;
+  if(mazes[0]){$('gw').value=mazes[0].w;$('gh').value=mazes[0].h;}
+  renderVariables();renderEdit();renderBoards();renderAxes();renderManual();refreshDescriptions();updateHistoryButtons();
+}
+function manualMove(v,d){
+  const next=Solver.transition(q,v,d,mazes);
+  if(!next){$('status').textContent='Blocked: at least one maze would enter a white wall or cross its boundary.';return;}
+  q=next;invalidate(variableNames[v]+' changed by one '+(d>0?'increase':'decrease')+'.');renderBoards();renderManual();
+}
+function renderSolution(){
+  if(!solution)return;
+  const box=$('steps');box.innerHTML='';let cumulative=0;
+  solution.groups.forEach((g,i)=>{
+    cumulative+=g.n;const row=document.createElement('div');row.className='solution-step';const text=document.createElement('strong');
+    text.textContent=g.n+' '+(g.d>0?'increase':'decrease')+(g.n===1?'':'s')+' of '+variableNames[g.v];text.style.color=colorForVariable(g.v);
+    const go=document.createElement('button');go.textContent='Go';const target=cumulative;
+    go.addEventListener('click',()=>{stopPlayback();step=target;showStep();});row.append(text,go);box.append(row);
+  });
+  const stats=Number.isFinite(solution.visited)&&Number.isFinite(solution.expanded)?' · '+solution.visited+' states discovered · '+solution.expanded+' states expanded.':' · Imported path; search statistics unavailable.';
+  $('total').textContent='Total: '+solution.path.length+' individual shared-variable movements · '+solution.groups.length+' grouped instructions'+stats;
+  $('exportSolution').disabled=false;
+  renderSolutionMovesTable();
+  renderPositionTable();
+}
+
+function renderSolutionMovesTable(){
+  const wrap=$('solutionMovesTable');wrap.innerHTML='';
+  const table=document.createElement('table'),thead=document.createElement('thead'),head=document.createElement('tr');
+  ['Axis name','Number of steps (+ increase / − decrease)'].forEach(label=>{const th=document.createElement('th');th.textContent=label;head.append(th);});
+  thead.append(head);table.append(thead);
+  const tbody=document.createElement('tbody');
+  solution.groups.forEach(g=>{
+    const tr=document.createElement('tr'),axis=document.createElement('td'),steps=document.createElement('td');
+    axis.textContent=variableNames[g.v];steps.textContent=(g.d>0?'+':'−')+g.n;
+    tr.append(axis,steps);tbody.append(tr);
+  });
+  table.append(tbody);wrap.append(table);
+}
+
+function renderPositionTable(){
+  const wrap=$('positionTable');wrap.innerHTML='';const table=document.createElement('table'),thead=document.createElement('thead'),hr=document.createElement('tr');
+  ['Move #','Shared-variable action',...mazeOrder.map(i=>mazes[i].name)].forEach(t=>{const th=document.createElement('th');th.textContent=t;hr.append(th);});thead.append(hr);table.append(thead);
+  const tbody=document.createElement('tbody');
+  for(let i=1;i<solution.states.length;i++){
+    const tr=document.createElement('tr'),n=document.createElement('td');n.textContent=String(i);tr.append(n);
+    const act=document.createElement('td'),[v,d]=solution.path[i-1];act.textContent=(d>0?'Increase ':'Decrease ')+variableNames[v];tr.append(act);
+    mazeOrder.forEach(mi=>{const m=mazes[mi],p=Solver.position(m,solution.states[i]),td=document.createElement('td');td.textContent='('+axisPositionText(m,'x',p[0])+', '+axisPositionText(m,'y',p[1])+')';tr.append(td);});tbody.append(tr);
+  }
+  table.append(tbody);wrap.append(table);
+}
+function showStep(){
+  if(!solution)return;
+  q=solution.states[step].slice();$('playback').hidden=false;
+  if(playbackMode==='groups'){
+    const ends=groupedStepEnds(),completed=ends.filter(end=>end<=step).length;
+    const currentGroup=step===0?0:Math.min(ends.length,ends.findIndex(end=>end>=step)+1||ends.length);
+    const start=currentGroup>0?ends[currentGroup-2]||0:0;
+    const end=currentGroup>0?ends[currentGroup-1]:0;
+    $('progress').textContent=step===0?'Ready before grouped instruction 1 of '+ends.length+'. Each Next/Play advances one whole grouped instruction.':
+      'Grouped instruction '+currentGroup+' of '+ends.length+' · movements '+(start+1)+'–'+end+' · '+completed+' of '+ends.length+' groups completed.';
+  }else{
+    $('progress').textContent='Showing state after '+step+' of '+solution.path.length+' individual movements. Each Next/Play advances one movement.';
+  }
+  $('back').disabled=step===0;$('next').disabled=step===solution.path.length;
+  renderBoards();renderManual();
+}
+function solvePuzzle(){
+  stopPlayback();solution=null;$('solution').hidden=true;$('playback').hidden=true;$('exportSolution').disabled=true;$('solve').disabled=true;
+  $('status').textContent='Searching for a shortest path…';q=START_Q();renderBoards();renderManual();
+  window.setTimeout(()=>{
+    try{
+      const result=Solver.solve(mazes,activeVariables(),Number($('limit').value));
+      if(!result.ok){$('status').textContent=result.reason+(result.visited?' States discovered: '+result.visited+'; expanded: '+result.expanded+'.':'');return;}
+      solution=result;step=0;q=solution.states[0].slice();$('status').textContent='Shortest solution found: BFS exhausted every shallower state before reaching the goal.';
+      $('solution').hidden=false;renderSolution();showStep();
+    }catch(error){$('status').textContent='Solver error: '+error.message;}
+    finally{$('solve').disabled=false;}
+  },20);
+}
+
+function clearSelectedMaze(){
+  const m=mazes[editing];if(!m.walls.size)return;
+  pushHistory();m.walls.clear();q=START_Q();invalidate('All walls removed from '+m.name+'. Start (S) and finish (G) were preserved.');renderBoards();renderManual();
+}
+function exportProject(){
+  const project={app:'Coupled Maze Solver',version:4,savedAt:new Date().toISOString(),variableNames:[...variableNames],snapCardsToGrid,
+    mazes:mazes.map(m=>({name:m.name,width:m.w,height:m.h,walls:[...m.walls],start:m.start,goal:m.goal,color:m.color,
+      x:{...m.x},y:{...m.y}})),currentPosition:[...q],editing,tool,mazeOrder:[...mazeOrder],mazePositions:mazePositions.map(pos=>pos?{...pos}:null)};
+  const blob=new Blob([JSON.stringify(project,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download='coupled-maze-project-'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
+  $('status').textContent='Puzzle exported. The JSON file contains '+mazes.length+' mazes and '+variableNames.length+' variables.';
+}
+function normalizeImportedProject(data){
+  if(!data||typeof data!=='object'||!Array.isArray(data.mazes))throw new Error('This file does not contain a maze project.');
+  if(data.mazes.length<2||data.mazes.length>12)throw new Error('A project must contain between 2 and 12 mazes.');
+  const importedNames=Array.isArray(data.variableNames)?data.variableNames.map(x=>String(x).trim()).filter(Boolean):[...DEFAULT_VARIABLES];
+  if(importedNames.length<1||importedNames.length>12)throw new Error('A project must contain between 1 and 12 shared variables.');
+  const normalized=data.mazes.map((raw,i)=>{
+    const w=Number(raw.w??raw.width),h=Number(raw.h??raw.height);
+    if(!Number.isInteger(w)||!Number.isInteger(h)||w<2||w>30||h<2||h>30)throw new Error('Invalid dimensions in maze '+(i+1)+'.');
+    const start=Number(raw.start??0),goal=Number(raw.goal??(w*h-1));
+    if(!Number.isInteger(start)||!Number.isInteger(goal)||start<0||goal<0||start>=w*h||goal>=w*h||start===goal)throw new Error('Invalid start or finish cell in maze '+(i+1)+'.');
+    const walls=new Set((Array.isArray(raw.walls)?raw.walls:[]).map(Number));
+    for(const k of walls)if(!Number.isInteger(k)||k<0||k>=w*h)throw new Error('Invalid wall cell in maze '+(i+1)+'.');
+    if(walls.has(start)||walls.has(goal))throw new Error('The start or finish is marked as a wall in maze '+(i+1)+'.');
+    const axis=(a,fallback)=>{
+      const v=Number(a?.v??fallback);if(!Number.isInteger(v)||v<0||v>=importedNames.length)throw new Error('Invalid shared-variable assignment in maze '+(i+1)+'.');
+      const legacySign=Number(a?.sign??1),scale=Number(a?.scale??1),labelSpacing=Number(a?.labelSpacing??scale);
+      if(![-1,1].includes(legacySign)||!Number.isInteger(scale)||scale<1||scale>10||!Number.isInteger(labelSpacing)||labelSpacing<1||labelSpacing>10)throw new Error('Invalid axis movement multiplier or label interval in maze '+(i+1)+'.');
+      const hasReverseSetting=!!a&&(Object.prototype.hasOwnProperty.call(a,'labelReverse')||Object.prototype.hasOwnProperty.call(a,'reverseLabels'));
+      const labelReverse=hasReverseSetting?!!(a.labelReverse??a.reverseLabels):legacySign===-1;
+      const sign=labelReverse?-1:1;
+      return {v,sign,scale,labelReverse,labelsFollowMultiplier:a?.labelsFollowMultiplier!==false,labelSpacing};
+    };
+    return {name:String(raw.name||('Maze '+(i+1))),w,h,walls,start,goal,color:/^#[0-9a-f]{6}$/i.test(raw.color||'')?raw.color:'#249b70',
+      x:axis(raw.x,i%importedNames.length),y:axis(raw.y,(i+1)%importedNames.length)};
+  });
+  let order=Array.isArray(data.mazeOrder)?data.mazeOrder.map(Number).filter((n,i,a)=>Number.isInteger(n)&&n>=0&&n<normalized.length&&a.indexOf(n)===i):[];
+  for(let i=0;i<normalized.length;i++)if(!order.includes(i))order.push(i);
+  const position=Array.isArray(data.currentPosition)?data.currentPosition.map(Number):START_Q();
+  if(position.length!==importedNames.length||position.some(n=>!Number.isInteger(n)))position.splice(0,position.length,...Array(importedNames.length).fill(0));
+  const importedPositions=Array.isArray(data.mazePositions)?data.mazePositions.slice(0,normalized.length).map(pos=>{
+    if(!pos||!Number.isFinite(Number(pos.x))||!Number.isFinite(Number(pos.y)))return null;
+    return {x:Math.max(0,Number(pos.x)),y:Math.max(0,Number(pos.y)),z:Number.isFinite(Number(pos.z))?Number(pos.z):1};
+  }):[];
+  while(importedPositions.length<normalized.length)importedPositions.push(null);
+  return {variableNames:importedNames,mazes:normalized,mazeOrder:order,mazePositions:importedPositions,snapCardsToGrid:!!data.snapCardsToGrid,editing:Math.max(0,Math.min(normalized.length-1,Number(data.editing)||0)),q:position,tool:['wall','start','goal','erase'].includes(data.tool)?data.tool:'wall'};
+}
+function importProjectFile(file){
+  const reader=new FileReader();
+  reader.onload=()=>{
+    try{
+      const data=JSON.parse(String(reader.result)),project=normalizeImportedProject(data);
+      variableNames=project.variableNames;mazes=project.mazes;mazeOrder=project.mazeOrder;mazePositions=project.mazePositions;snapCardsToGrid=project.snapCardsToGrid;editing=project.editing;q=project.q;tool=project.tool;
+      // If a saved current position is not legal in the imported layout, reset to the origins.
+      if(mazes.some(m=>{const p=Solver.position(m,q);return !SolverValid(m,p);}))q=START_Q();
+      $('count').value=mazes.length;$('vcount').value=variableNames.length;$('gw').value=mazes[0].w;$('gh').value=mazes[0].h;
+      historyPast=[];historyFuture=[];invalidate('Project imported successfully.');
+      document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('active',b.dataset.tool===tool));render();
+      $('status').textContent='Imported '+mazes.length+' mazes and '+variableNames.length+' shared variables. Review the settings, then solve or edit the puzzle.';
+    }catch(error){$('status').textContent='Import failed: '+error.message;}
+    $('projectFile').value='';
+  };
+  reader.onerror=()=>{$('status').textContent='Import failed: the selected file could not be read.';$('projectFile').value='';};
+  reader.readAsText(file);
+}
+function puzzleSignature(){
+  return JSON.stringify({variableNames,mazes:mazes.map(m=>({w:m.w,h:m.h,walls:[...m.walls].sort((a,b)=>a-b),start:m.start,goal:m.goal,x:m.x,y:m.y}))});
+}
+function downloadJson(data,filename){
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
+}
+function solutionTableText(){
+  const rows=[['Axis name','Number of steps (+ increase / - decrease)'],...solution.groups.map(g=>[variableNames[g.v],(g.d>0?'+':'-')+g.n])];
+  return rows.map(row=>row.map(value=>String(value).replace(/[\t\r\n]/g,' ')).join('\t')).join('\n');
+}
+async function exportSolution(){
+  if(!solution)return;
+  const table=solutionTableText();
+  try{
+    if(navigator.clipboard&&navigator.clipboard.writeText){
+      await navigator.clipboard.writeText(table);
+    }else{
+      const temp=document.createElement('textarea');temp.value=table;temp.setAttribute('readonly','');
+      temp.style.position='fixed';temp.style.left='-10000px';temp.style.top='0';document.body.append(temp);temp.select();
+      const copied=document.execCommand('copy');temp.remove();if(!copied)throw new Error('Clipboard access is unavailable.');
+    }
+    $('status').textContent='Solution table copied. Paste it directly into a spreadsheet, document, or the solution paste area.';
+  }catch(error){
+    const area=$('solutionPaste');area.value=table;area.focus();area.select();
+    $('status').textContent='Clipboard access was blocked, so the solution table has been placed in the paste area and selected. Copy it with Ctrl+C.';
+  }
+}
+function parsePastedTable(text){
+  let source=String(text).replace(/^\uFEFF/,'').trim();
+  source=source.replace(/^```[^\r\n]*\r?\n/i,'').replace(/\r?\n```\s*$/,'').trim();
+  if(!source)return [];
+  const lines=source.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+  // Markdown tables copied from chat commonly retain their pipe delimiters.
+  if(lines.some(line=>line.includes('|'))){
+    return lines.filter(line=>line.includes('|')).map(line=>{
+      const cells=line.replace(/^\|/,'').replace(/\|$/,'').split('|').map(cell=>cell.trim());
+      if(cells.length&&cells.every(cell=>/^:?-{3,}:?$/.test(cell)))return null;
+      return cells;
+    }).filter(Boolean);
+  }
+  // Spreadsheet/browser table copy normally becomes tab-separated plain text.
+  const firstLine=lines[0]||'';
+  const tabs=(firstLine.match(/\t/g)||[]).length,commas=(firstLine.match(/,/g)||[]).length;
+  if(tabs||commas){
+    const delimiter=tabs>=commas?'\t':',';const rows=[];let row=[],cell='',quoted=false;
+    for(let i=0;i<source.length;i++){
+      const ch=source[i];
+      if(quoted){if(ch==='"'&&source[i+1]==='"'){cell+='"';i++;}else if(ch==='"')quoted=false;else cell+=ch;}
+      else if(ch==='"'&&cell==='')quoted=true;
+      else if(ch===delimiter){row.push(cell);cell='';}
+      else if(ch==='\n'){row.push(cell.replace(/\r$/,''));if(row.some(x=>x.trim()!==''))rows.push(row);row=[];cell='';}
+      else cell+=ch;
+    }
+    row.push(cell.replace(/\r$/,''));if(row.some(x=>x.trim()!==''))rows.push(row);
+    return rows;
+  }
+  // Also accept simple text rows separated by two or more spaces.
+  return lines.map(line=>line.split(/\s{2,}/).map(cell=>cell.trim()));
+}
+function solutionTableToPath(text){
+  const rows=parsePastedTable(text);if(!rows.length)throw new Error('The pasted solution table is empty or could not be read.');
+  let start=0;
+  const first=rows[0].map(x=>String(x).trim().toLowerCase());
+  if(first.length>=2&&(/axis|variable/.test(first[0]))&&(/step|movement/.test(first[1])))start=1;
+  const path=[];let total=0;
+  for(let r=start;r<rows.length;r++){
+    const row=rows[r];if(row.length!==2)throw new Error('Row '+(r+1)+' must contain exactly two columns: axis name and number of steps.');
+    const name=String(row[0]).trim(),raw=String(row[1]).trim();if(!name||!raw)throw new Error('Row '+(r+1)+' is missing an axis name or step count.');
+    const v=variableNames.findIndex(n=>n.trim()===name);
+    if(v<0)throw new Error('Unknown axis name "'+name+'" in row '+(r+1)+'. Axis names must match the current puzzle.');
+    const normalizedSteps=raw.replace(/[−–]/g,'-').replace(/[＋]/g,'+');
+    if(!/^[+-]?\d+$/.test(normalizedSteps))throw new Error('The step count in row '+(r+1)+' must be a signed whole number.');
+    const count=Number(normalizedSteps);if(!Number.isSafeInteger(count))throw new Error('The step count in row '+(r+1)+' is too large.');
+    if(Math.abs(count)>1000000||total+Math.abs(count)>1000000)throw new Error('The imported solution exceeds one million individual movements.');
+    for(let j=0;j<Math.abs(count);j++)path.push([v,count>0?1:-1]);
+    total+=Math.abs(count);
+  }
+  if(start===rows.length)throw new Error('The solution table has a header but no movement rows.');
+  return path;
+}
+function importPastedSolution(){
+  try{
+    const text=$('solutionPaste').value,trimmed=text.trim();if(!trimmed)throw new Error('Paste a two-column solution table into the box first.');
+    let imported;
+    if(trimmed.startsWith('{')){
+      const data=JSON.parse(trimmed),rawPath=Array.isArray(data?.solution?.path)?data.solution.path:data?.path;
+      imported=validateSolutionPath(rawPath,data.variableNames);
+    }else{
+      const rawPath=solutionTableToPath(text);imported=validateSolutionPath(rawPath);
+    }
+    stopPlayback();solution=imported;step=0;q=solution.states[0].slice();
+    $('solution').hidden=false;renderSolution();showStep();
+    $('status').textContent='Pasted solution table validated: '+solution.path.length+' legal movements in '+solution.groups.length+' ordered rows; all maze finishes reached. Importing a path does not establish that it is shortest.';
+  }catch(error){$('status').textContent='Solution import failed: '+error.message;}
+}
+function validateSolutionPath(rawPath,sourceNames){
+  if(!Array.isArray(rawPath)||rawPath.length>1000000)throw new Error('The solution file has no valid movement path or exceeds the import size limit.');
+  if(sourceNames!==undefined&&(!Array.isArray(sourceNames)||sourceNames.some(n=>typeof n!=='string')))throw new Error('The solution file contains invalid variable names.');
+  let state=START_Q();const states=[state.slice()],path=[];
+  const active=new Set(activeVariables());
+  for(let i=0;i<rawPath.length;i++){
+    const move=rawPath[i];
+    if(!Array.isArray(move)||move.length<2)throw new Error('Invalid movement at step '+(i+1)+'.');
+    const sourceV=Number(move[0]),d=Number(move[1]);let v=sourceV;
+    if(sourceNames){
+      if(!Number.isInteger(sourceV)||sourceV<0||sourceV>=sourceNames.length)throw new Error('Invalid source variable at step '+(i+1)+'.');
+      v=variableNames.indexOf(sourceNames[sourceV]);
+      if(v<0)throw new Error('The current puzzle does not contain the shared variable "'+sourceNames[sourceV]+'" used at step '+(i+1)+'.');
+    }
+    if(!Number.isInteger(v)||v<0||v>=variableNames.length||!active.has(v)||![-1,1].includes(d))throw new Error('Invalid variable or direction at step '+(i+1)+'.');
+    const next=Solver.transition(state,v,d,mazes);
+    if(!next)throw new Error('Movement '+(i+1)+' ('+(d>0?'increase ':'decrease ')+variableNames[v]+') hits a wall or boundary in at least one maze.');
+    path.push([v,d]);state=next;states.push(state.slice());
+  }
+  if(!Solver.isGoal(state,mazes))throw new Error('The imported movements are legal, but the final state does not place every maze on its finish cell.');
+  return {ok:true,path,states,groups:Solver.group(path),visited:null,expanded:null,imported:true};
+}
+function SolverValid(maze,p){return Number.isInteger(p[0])&&Number.isInteger(p[1])&&p[0]>=0&&p[0]<maze.w&&p[1]>=0&&p[1]<maze.h&&!maze.walls.has(p[1]*maze.w+p[0]);}
+
+$('edit').addEventListener('change',()=>{editing=Number($('edit').value);renderEdit();renderBoards();});
+document.querySelectorAll('[data-tool]').forEach(button=>button.addEventListener('click',()=>{tool=button.dataset.tool;document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('active',b===button));}));
+$('clearMaze').addEventListener('click',clearSelectedMaze);
+$('applyMazeTransform').addEventListener('click',()=>transformSelectedMaze($('mazeTransform').value));
+$('undo').addEventListener('click',undo);$('redo').addEventListener('click',redo);
+document.addEventListener('keydown',e=>{
+  const tag=(e.target?.tagName||'').toLowerCase();if(['input','textarea','select'].includes(tag)||e.target?.isContentEditable)return;
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();if(e.shiftKey)redo();else undo();}
+  else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'){e.preventDefault();redo();}
+});
+$('applyCount').addEventListener('click',()=>{
+  const count=clamp($('count').value,2,12,6);if(count===mazes.length)return;pushHistory();
+  while(mazes.length<count)mazes.push(fresh(mazes.length));
+  if(mazes.length>count)mazes.length=count;
+  mazePositions.length=count;
+  mazeOrder=mazeOrder.filter(i=>i<count);for(let i=0;i<count;i++)if(!mazeOrder.includes(i))mazeOrder.push(i);
+  editing=Math.min(editing,count-1);q=START_Q();invalidate('Maze count updated to '+count+'.');render();
+});
+$('applyVariables').addEventListener('click',()=>{
+  const count=clamp($('vcount').value,1,12,6);if(count===variableNames.length)return;pushHistory();
+  if(count<variableNames.length)variableNames=variableNames.slice(0,count);else while(variableNames.length<count)variableNames.push('Variable '+(variableNames.length+1));
+  mazes.forEach(m=>{m.x.v=Math.min(m.x.v,count-1);m.y.v=Math.min(m.y.v,count-1);});q=START_Q();invalidate('Shared variable count updated to '+count+'.');render();
+});
+$('applyAll').addEventListener('click',()=>{
+  const w=clamp($('gw').value,2,30,10),h=clamp($('gh').value,2,30,10);
+  if(mazes.every(m=>m.w===w&&m.h===h))return;pushHistory();mazes.forEach(m=>resizeMaze(m,w,h));q=START_Q();invalidate('All mazes resized to '+w+' × '+h+'.');render();
+});
+$('reset').addEventListener('click',()=>{q=START_Q();invalidate('All positions reset to their S cells.');renderBoards();renderManual();});
+$('solve').addEventListener('click',solvePuzzle);
+$('back').addEventListener('click',()=>{stopPlayback();step=playbackPreviousStep();showStep();});
+$('next').addEventListener('click',()=>{stopPlayback();step=playbackNextStep();showStep();});
+$('playbackMode').addEventListener('change',()=>{stopPlayback();playbackMode=$('playbackMode').value;showStep();});
+$('play').addEventListener('click',()=>{
+  if(!solution)return;if(timer!==null){stopPlayback();return;}if(step>=solution.path.length)step=0;
+  $('play').textContent='Ⅱ Pause';timer=window.setInterval(advancePlayback,650);
+});
+$('snapToGrid').addEventListener('change',()=>{
+  snapCardsToGrid=$('snapToGrid').checked;
+  $('status').textContent=snapCardsToGrid?'Maze cards will snap to the 18 px workspace grid while dragging.':'Freeform maze card positioning enabled.';
+});
+$('exportProject').addEventListener('click',exportProject);
+$('importProject').addEventListener('click',()=>$('projectFile').click());
+$('projectFile').addEventListener('change',()=>{const file=$('projectFile').files?.[0];if(file)importProjectFile(file);});
+$('exportSolution').addEventListener('click',exportSolution);
+$('importSolution').addEventListener('click',importPastedSolution);
+$('clearSolutionPaste').addEventListener('click',()=>{$('solutionPaste').value='';$('solutionPaste').focus();});
+document.addEventListener('pointermove',moveCardDrag);
+document.addEventListener('pointerup',endCardDrag);
+document.addEventListener('pointercancel',endCardDrag);
+window.addEventListener('resize',()=>{if(!$('boards').children.length)return;applyWorkspaceLayout();});
+
+function loadDefaultProjectIfEmpty(){
+  if(Array.isArray(mazes)&&mazes.length>0)return false;
+  const project=normalizeImportedProject(DEFAULT_PROJECT);
+  variableNames=project.variableNames;mazes=project.mazes;mazeOrder=project.mazeOrder;
+  mazePositions=project.mazePositions;snapCardsToGrid=project.snapCardsToGrid;
+  editing=project.editing;q=project.q;tool=project.tool;
+  if(mazes.some(m=>{const p=Solver.position(m,q);return !SolverValid(m,p);}))q=START_Q();
+  historyPast=[];historyFuture=[];return true;
+}
+loadDefaultProjectIfEmpty();
+render();
+initLanguageToggle();
+</script>
+</body>
+</html>
